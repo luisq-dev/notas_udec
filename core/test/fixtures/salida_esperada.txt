@@ -1,0 +1,13 @@
+==============================================================================
+NOTAS EN SESIÓN · Periodo 2026-2
+Estudiante: ANA MARÍA PÉREZ GÓMEZ (2026001234)
+Programa:   INGENIERÍA DE SOFTWARE - MOMPÓS · Semestre 10
+==============================================================================
+#  Código   Materia                   Grp   1P  2P  3P  4P   Def  Hab  Final
+-  -------  ------------------------  ---  ---  --  --  --  ----  ---  -----
+1  AL17703  SEGURIDAD DE SOFTWARE      F1  3.3   0   0   0  0.66    0   0.66
+3  AL17704  ARQUITECTURA DE SOFTWARE   F1  4.1   2   0   0  1.22    0   1.22
+5  FC17701  INGENIERÍA ECONÓMICA       E2  3.5   -   -   4   2.3    -    2.3
+------------------------------------------------------------------------------
+Total: 3 asignaturas.
+Nota: el portal repite cada materia en dos filas (valor exacto y redondeado); se omitieron 3. Usa --todas para verlas.

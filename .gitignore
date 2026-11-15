@@ -1,0 +1,14 @@
+# Credenciales y resultados personales
+.env
+cookies.json
+cookies.txt
+salida/
+notas*.json
+*.html
+!core/test/fixtures/*.html
+!core/test/fixtures/*.json
+
+# Flutter y Dart (app/ tiene además su propio .gitignore)
+.dart_tool/
+build/
+dist/

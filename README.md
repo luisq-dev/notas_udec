@@ -1,0 +1,150 @@
+# Notas UdeC
+
+Consulta las **notas en sesión** del portal SMAIX de la Universidad de Cartagena
+(`sma.unicartagena.edu.co`), desde una app Android hecha con Flutter o desde la
+línea de comandos.
+
+> Uso personal. Consulta únicamente tu propia información y evita automatizar a
+> intervalos agresivos: el portal es un sistema institucional.
+
+## Estructura
+
+```text
+script_notas/
+├── core/                 # Paquete Dart puro: cliente, parser, CLI y sus tests
+│   ├── lib/src/          # cliente, parser, modelos, config, presentación, salida
+│   ├── bin/notas.dart    # Línea de comandos
+│   └── test/fixtures/    # HTML sintético y resultados de referencia
+├── app/                  # App Flutter
+│   ├── lib/              # controlador, almacén, tema, pantallas y componentes
+│   └── test/             # Lógica e interfaz
+└── dist/                 # APK de release listo para instalar
+```
+
+## App Android
+
+La app muestra la cabecera del estudiante, un resumen del periodo (aprobadas,
+en riesgo y sin definir) y una tarjeta por materia con los cortes 1P–4P, la
+definitiva, la habilitación y la nota final. Cada materia lleva su estado en
+texto y color, y las que están en riesgo se destacan en rojo. Desliza la lista
+hacia abajo para actualizar sin usar el botón.
+
+### Requisitos
+
+Flutter estable y el SDK de Android. Comprueba tu instalación con `flutter doctor`.
+
+### Ejecutar con recarga en caliente
+
+```bash
+cd app
+flutter run
+```
+
+Esto ejecuta la versión de depuración, mucho más lenta y pesada que la final: úsala
+solo para desarrollar. Con la app abierta, guarda un cambio y pulsa `r` para verlo en menos de un
+segundo; `R` reinicia la app y `q` sale. Desde VS Code, con la extensión de
+Flutter, la recarga ocurre sola al guardar.
+
+### Compilar e instalar el APK
+
+```bash
+cd app
+flutter build apk --release --target-platform android-arm64
+adb install -r build/app/outputs/flutter-apk/app-release.apk
+```
+
+El APK se firma con la clave de `android/key.properties`, que no se sube a git.
+**Guarda una copia de esa clave y de su contraseña:** sin ellas no se pueden
+publicar actualizaciones que se instalen encima. Sin ese archivo se usa la clave de
+depuración. Para compartir, compila sin `--target-platform`: el APK funciona en
+más celulares, aunque pesa más.
+
+La copia ya compilada de esta versión está en
+`dist/Notas-UdeC-2.1.0.apk`; instálala con:
+
+```bash
+adb install -r dist/Notas-UdeC-2.1.0.apk
+```
+
+También puedes compilarlo en GitHub Actions con el workflow **Compilar APK**.
+
+### Qué guarda
+
+- Con **Recordar código y contraseña** marcado (por defecto), los guarda tras un
+  acceso correcto y la app entra sola al abrirse, sin mostrar el formulario.
+- El botón atrás cierra la app sin perder la sesión guardada. **Salir** vuelve al
+  formulario; para cambiar de cuenta, desmarca además la casilla.
+- **La contraseña queda cifrada** en el almacén seguro de Android
+  (`flutter_secure_storage`). El código y el tema van en las preferencias.
+- El formulario admite el autorrelleno de Android: tu gestor de contraseñas puede
+  rellenarlo y, tras un acceso correcto, ofrece guardar lo que escribiste.
+- La contraseña guardada por la app nunca aparece en el campo, así que no se puede leer con
+  **Mostrar lo que escribo**.
+- Desmarcar la casilla borra el código y la contraseña de inmediato. Si el portal
+  rechaza la contraseña, se borra para no reintentarla y evitar un bloqueo.
+- Las copias de seguridad de Android están desactivadas para esta app.
+
+## Línea de comandos
+
+```bash
+cd core
+dart pub get
+
+# Con la sesión del navegador (.env con SMAIX_COOKIE; ver .env.example)
+dart run bin/notas.dart --env-file ../.env
+
+# Iniciando sesión: pide la contraseña sin mostrarla
+dart run bin/notas.dart --login --usuario TU_CODIGO
+
+# Exportar a JSON (permisos 0600)
+dart run bin/notas.dart --login --json salida/notas.json
+
+# Analizar un HTML guardado, sin red
+dart run bin/notas.dart --desde-html debug.html
+```
+
+Para obtener un ejecutable: `dart compile exe bin/notas.dart -o notas`.
+Todas las opciones están en `dart run bin/notas.dart --help`.
+
+Sin `--env-file`, el `.env` se busca en la carpeta desde la que ejecutas el comando.
+
+## Cómo funciona
+
+El inicio de sesión hace `GET` a la raíz del portal para recibir las cookies del
+WAF, `POST` a `servlet/Adm/ValidLogin` con `codcia`, `codprs`, `pswprs` y
+`logout=In`, y `GET` al cuadro de notas para confirmar la sesión.
+
+El rechazo de credenciales se detecta con la variable `pasmsg` del login
+(`passFail` o `userNot`). Los textos "Su clave es incorrecta!!" y "Usuario no
+válido!!" no sirven para esto: vienen siempre en el HTML, ocultos.
+
+El parser usa los atributos `name` de las etiquetas de `#GridTable` (por ejemplo
+`label_codmat` o `label_defnts`), no las posiciones. El portal devuelve cada
+materia dos veces, con el valor exacto y el redondeado: se conserva la exacta.
+
+## Tests
+
+```bash
+(cd core && dart test)
+(cd app && flutter test)
+```
+
+Los resultados de referencia de `core/test/fixtures/` se generaron con la versión
+anterior en Python, para garantizar que la migración produjera la misma salida.
+
+## Problemas comunes
+
+| Síntoma | Solución |
+| --- | --- |
+| `No pubspec.yaml file found` | Ejecuta el comando dentro de `app/` o `core/`. |
+| `Gradle build daemon disappeared` | Falta memoria. Cierra otras compilaciones y programas pesados; no ejecutes dos compilaciones a la vez. |
+| `El portal no aceptó el inicio de sesión` | Verifica tus datos en el navegador. Con captcha o doble factor, el POST directo dejará de funcionar. |
+| `El portal respondió con una página distinta` | El portal cambió. Ejecuta la CLI con `--guardar-html debug.html` y revisa el HTML. |
+| Error de certificado TLS | El certificado del portal cambió. En la CLI, `--insecure` solo como último recurso. |
+
+## Seguridad
+
+- No subas `.env`, `cookies.json` ni los JSON de salida: `.gitignore` los excluye.
+- No compartas tu `JSESSIONID`: quien lo tenga puede ver tu información mientras la
+  sesión siga viva.
+- Evita `--password` en la línea de comandos: queda en el historial del shell.

@@ -1,0 +1,262 @@
+import 'package:flutter/material.dart';
+
+import 'tema.dart';
+
+/// Bloque con borde grueso y sombra dura, sin esquinas redondeadas.
+class Caja extends StatelessWidget {
+  const Caja({
+    super.key,
+    required this.child,
+    this.fondo,
+    this.grosor = 3,
+    this.sombra = 6,
+    this.relleno = EdgeInsets.zero,
+  });
+
+  final Widget child;
+  final Color? fondo;
+  final double grosor;
+  final double sombra;
+  final EdgeInsets relleno;
+
+  @override
+  Widget build(BuildContext context) {
+    final paleta = TemaBrutal.de(context);
+    return Container(
+      padding: relleno,
+      decoration: BoxDecoration(
+        color: fondo ?? paleta.superficie,
+        border: grosor > 0
+            ? Border.all(color: paleta.borde, width: grosor)
+            : null,
+        boxShadow: sombra > 0
+            ? [BoxShadow(color: paleta.sombra, offset: Offset(sombra, sombra))]
+            : null,
+      ),
+      child: child,
+    );
+  }
+}
+
+/// Texto en negrita para títulos, botones y rótulos.
+class Negrita extends StatelessWidget {
+  const Negrita(
+    this.texto, {
+    super.key,
+    this.tamano = 12,
+    this.color,
+    this.alineacion,
+    this.alturaLinea,
+  });
+
+  final String texto;
+  final double tamano;
+  final Color? color;
+  final TextAlign? alineacion;
+  final double? alturaLinea;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    texto,
+    textAlign: alineacion,
+    style: TextStyle(
+      fontFamily: fuenteNegrita,
+      fontSize: tamano,
+      height: alturaLinea,
+      color: color ?? TemaBrutal.de(context).texto,
+    ),
+  );
+}
+
+/// Botón plano que invierte sus colores al pulsarlo.
+class Boton extends StatefulWidget {
+  const Boton({
+    super.key,
+    required this.texto,
+    required this.alPulsar,
+    this.tamano = 12,
+    this.alto = 44,
+    this.ancho,
+    this.grosor = 2,
+    this.sombra = 0,
+    this.resaltado = false,
+  });
+
+  final String texto;
+  final VoidCallback? alPulsar;
+  final double tamano;
+  final double alto;
+  final double? ancho;
+  final double grosor;
+  final double sombra;
+  final bool resaltado;
+
+  @override
+  State<Boton> createState() => _BotonState();
+}
+
+class _BotonState extends State<Boton> {
+  bool _pulsado = false;
+
+  void _marcar(bool valor) {
+    if (widget.alPulsar != null) setState(() => _pulsado = valor);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final paleta = TemaBrutal.de(context);
+    final fondoBase = widget.resaltado ? paleta.acento : paleta.superficie;
+    final textoBase = widget.resaltado ? paleta.sobreAcento : paleta.texto;
+    return Semantics(
+      button: true,
+      enabled: widget.alPulsar != null,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) => _marcar(true),
+        onTapUp: (_) => _marcar(false),
+        onTapCancel: () => _marcar(false),
+        onTap: widget.alPulsar,
+        child: Opacity(
+          opacity: widget.alPulsar == null ? 0.5 : 1,
+          child: SizedBox(
+            height: widget.alto,
+            width: widget.ancho,
+            child: Caja(
+              fondo: _pulsado ? textoBase : fondoBase,
+              grosor: widget.grosor,
+              sombra: _pulsado ? 0 : widget.sombra,
+              child: Center(
+                child: Negrita(
+                  widget.texto,
+                  tamano: widget.tamano,
+                  color: _pulsado ? fondoBase : textoBase,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Casilla cuadrada marcada con una X, con todo su rótulo como área táctil.
+class Casilla extends StatelessWidget {
+  const Casilla({
+    super.key,
+    required this.valor,
+    required this.alCambiar,
+    required this.rotulo,
+  });
+
+  final bool valor;
+  final ValueChanged<bool> alCambiar;
+  final String rotulo;
+
+  @override
+  Widget build(BuildContext context) {
+    final paleta = TemaBrutal.de(context);
+    return Semantics(
+      checked: valor,
+      label: rotulo,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => alCambiar(!valor),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Row(
+            children: [
+              SizedBox.square(
+                dimension: 30,
+                child: Caja(
+                  sombra: 0,
+                  child: valor
+                      ? Center(
+                          child: Negrita(
+                            'X',
+                            tamano: 18,
+                            color: paleta.texto,
+                            alturaLinea: 1,
+                          ),
+                        )
+                      : const SizedBox.shrink(),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  rotulo,
+                  style: TextStyle(fontSize: 12, color: paleta.texto),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Campo de texto con borde grueso; se engrosa al recibir el foco.
+class Campo extends StatelessWidget {
+  const Campo({
+    super.key,
+    required this.controlador,
+    required this.pista,
+    this.oculto = false,
+    this.habilitado = true,
+    this.alEnviar,
+    this.accion = TextInputAction.next,
+    this.teclado = TextInputType.text,
+    this.autorrelleno = const [],
+  });
+
+  final TextEditingController controlador;
+  final String pista;
+  final bool oculto;
+  final bool habilitado;
+  final VoidCallback? alEnviar;
+  final TextInputAction accion;
+  final TextInputType teclado;
+  final List<String> autorrelleno;
+
+  @override
+  Widget build(BuildContext context) {
+    final paleta = TemaBrutal.de(context);
+    OutlineInputBorder borde(double ancho) => OutlineInputBorder(
+      borderRadius: BorderRadius.zero,
+      borderSide: BorderSide(color: paleta.borde, width: ancho),
+    );
+    return TextField(
+      controller: controlador,
+      obscureText: oculto,
+      // Solo lectura y no desactivado: si el campo perdiera el foco al enviar,
+      // Android descartaría el guardado en el gestor de contraseñas.
+      readOnly: !habilitado,
+      textInputAction: accion,
+      keyboardType: teclado,
+      // Evita que el teclado aprenda el código o la contraseña.
+      autocorrect: false,
+      enableSuggestions: false,
+      autofillHints: autorrelleno,
+      // Conserva el foco al pulsar "listo" en el teclado, por el mismo motivo.
+      onEditingComplete: () {},
+      onSubmitted: alEnviar == null ? null : (_) => alEnviar!(),
+      style: TextStyle(fontSize: 16, color: paleta.texto),
+      cursorColor: paleta.texto,
+      decoration: InputDecoration(
+        hintText: pista,
+        hintStyle: TextStyle(fontSize: 16, color: paleta.tenue),
+        filled: true,
+        fillColor: paleta.superficie,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 14,
+          vertical: 16,
+        ),
+        enabledBorder: borde(3),
+        disabledBorder: borde(3),
+        focusedBorder: borde(5),
+      ),
+    );
+  }
+}

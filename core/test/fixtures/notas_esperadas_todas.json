@@ -1,0 +1,113 @@
+{
+  "fuente": null,
+  "periodo": {
+    "anio": 2026,
+    "numero": 2,
+    "texto": "2026-2"
+  },
+  "estudiante": {
+    "codigo": "2026001234",
+    "nombres": "ANA MARÍA",
+    "apellidos": "PÉREZ GÓMEZ",
+    "nombre_completo": "ANA MARÍA PÉREZ GÓMEZ",
+    "documento": "1234567890",
+    "sexo": "Masculino",
+    "correo": "aperez@unicartagena.edu.co",
+    "programa": "INGENIERÍA DE SOFTWARE - MOMPÓS",
+    "semestre": 10,
+    "reforma_pensum": "2019"
+  },
+  "asignaturas": [
+    {
+      "item": 1,
+      "codigo": "AL17703",
+      "materia": "SEGURIDAD DE SOFTWARE",
+      "grupo": "F1",
+      "cortes": {
+        "1p": 3.3,
+        "2p": 0.0,
+        "3p": 0.0,
+        "4p": 0.0
+      },
+      "definitiva": 0.66,
+      "habilitacion": 0.0,
+      "final": 0.66
+    },
+    {
+      "item": 2,
+      "codigo": "AL17703",
+      "materia": "SEGURIDAD DE SOFTWARE",
+      "grupo": "F1",
+      "cortes": {
+        "1p": 3.3,
+        "2p": 0.0,
+        "3p": 0.0,
+        "4p": 0.0
+      },
+      "definitiva": 0.7,
+      "habilitacion": 0.0,
+      "final": 0.7
+    },
+    {
+      "item": 3,
+      "codigo": "AL17704",
+      "materia": "ARQUITECTURA DE SOFTWARE",
+      "grupo": "F1",
+      "cortes": {
+        "1p": 4.1,
+        "2p": 2.0,
+        "3p": 0.0,
+        "4p": 0.0
+      },
+      "definitiva": 1.22,
+      "habilitacion": 0.0,
+      "final": 1.22
+    },
+    {
+      "item": 4,
+      "codigo": "AL17704",
+      "materia": "ARQUITECTURA DE SOFTWARE",
+      "grupo": "F1",
+      "cortes": {
+        "1p": 4.1,
+        "2p": 2.0,
+        "3p": 0.0,
+        "4p": 0.0
+      },
+      "definitiva": 1.2,
+      "habilitacion": 0.0,
+      "final": 1.2
+    },
+    {
+      "item": 5,
+      "codigo": "FC17701",
+      "materia": "INGENIERÍA ECONÓMICA",
+      "grupo": "E2",
+      "cortes": {
+        "1p": 3.5,
+        "2p": null,
+        "3p": null,
+        "4p": 4.0
+      },
+      "definitiva": 2.3,
+      "habilitacion": null,
+      "final": 2.3
+    },
+    {
+      "item": 6,
+      "codigo": "FC17701",
+      "materia": "INGENIERÍA ECONÓMICA",
+      "grupo": "E2",
+      "cortes": {
+        "1p": 3.5,
+        "2p": null,
+        "3p": null,
+        "4p": 4.0
+      },
+      "definitiva": 2.3,
+      "habilitacion": null,
+      "final": 2.3
+    }
+  ],
+  "total_asignaturas": 6
+}
