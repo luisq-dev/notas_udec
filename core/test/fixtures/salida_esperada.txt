@@ -10,4 +10,4 @@ Programa:   INGENIERÍA DE SOFTWARE - MOMPÓS · Semestre 10
 5  FC17701  INGENIERÍA ECONÓMICA       E2  3.5   -   -   4   2.3    -    2.3
 ------------------------------------------------------------------------------
 Total: 3 asignaturas.
-Nota: el portal repite cada materia en dos filas (valor exacto y redondeado); se omitieron 3. Usa --todas para verlas.
+Se omitieron 3 filas repetidas o redondeadas. Usa --todas para verlas.

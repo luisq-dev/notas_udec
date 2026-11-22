@@ -8,6 +8,104 @@ import 'modelos.dart';
 
 /// Nota mínima para aprobar una asignatura en la Universidad de Cartagena.
 const notaMinimaAprobar = 3.0;
+const notaMaxima = 5.0;
+
+/// Calcula la definitiva acumulada y la nota requerida a partir de los cortes.
+class CalculoCortes {
+  CalculoCortes(Asignatura asignatura)
+    : definitiva = asignatura.cortes.nonNulls.isEmpty
+          ? null
+          : (_sumaPrimerosCortes(asignatura) * 20 + (asignatura.p4 ?? 0) * 40) /
+                100,
+      // SMAIX también usa 0 para cortes pendientes y no indica si se calificaron.
+      requerida =
+          asignatura.cortes.take(3).any((nota) => nota == null || nota == 0)
+          ? null
+          : (notaMinimaAprobar * 100 - _sumaPrimerosCortes(asignatura) * 20) /
+                40;
+
+  final double? definitiva;
+  final double? requerida;
+
+  static double _sumaPrimerosCortes(Asignatura asignatura) =>
+      (asignatura.p1 ?? 0) + (asignatura.p2 ?? 0) + (asignatura.p3 ?? 0);
+
+  String get textoDefinitiva => _formato(definitiva);
+
+  String get textoRequerida => switch (requerida) {
+    null => '—',
+    final nota when nota <= 1e-9 => 'Nota mínima alcanzada',
+    final nota when nota > notaMaxima + 1e-9 =>
+      'No es posible aprobar con el cuarto corte',
+    final nota => _formato(((nota * 100 - 1e-9).ceil()) / 100),
+  };
+
+  static String _formato(double? nota) =>
+      nota?.toStringAsFixed(2).replaceFirst('.', ',') ?? '—';
+}
+
+/// Reúne las filas de un mismo grupo para mostrar una tarjeta por materia.
+ResultadoNotas consolidarParaApp(ResultadoNotas resultado) {
+  final grupos = <(String, String?), List<Asignatura>>{};
+  for (final fila in resultado.asignaturas) {
+    grupos.putIfAbsent((fila.codigo, fila.grupo), () => []).add(fila);
+  }
+  return ResultadoNotas(
+    estudiante: resultado.estudiante,
+    periodo: resultado.periodo,
+    asignaturas: grupos.values.map(_consolidarGrupo).toList(),
+    filasLeidas: resultado.filasLeidas,
+    fuente: resultado.fuente,
+  );
+}
+
+Asignatura _consolidarGrupo(List<Asignatura> filas) {
+  final primera = filas.first;
+  if (filas.length == 1) return primera;
+
+  final cortes = List<double?>.filled(4, null);
+  double? habilitacion;
+  for (final fila in filas) {
+    final valores = fila.cortes;
+    for (var i = 0; i < cortes.length; i++) {
+      cortes[i] = _preferirNota(cortes[i], valores[i]);
+    }
+    habilitacion = _preferirNota(habilitacion, fila.habilitacion);
+  }
+
+  final filasConTotales = filas.reversed.where(
+    (fila) => fila.definitiva != null || fila.notaFinal != null,
+  );
+  final filaCompleta = filasConTotales
+      .where(
+        (fila) =>
+            fila.p1 == cortes[0] &&
+            fila.p2 == cortes[1] &&
+            fila.p3 == cortes[2] &&
+            fila.p4 == cortes[3] &&
+            fila.habilitacion == habilitacion,
+      )
+      .firstOrNull;
+  final totales = filaCompleta ?? filasConTotales.firstOrNull;
+
+  return Asignatura(
+    item: filas.map((fila) => fila.item).nonNulls.firstOrNull,
+    codigo: primera.codigo,
+    materia: primera.materia,
+    grupo: primera.grupo,
+    p1: cortes[0],
+    p2: cortes[1],
+    p3: cortes[2],
+    p4: cortes[3],
+    habilitacion: habilitacion,
+    definitiva: totales?.definitiva,
+    notaFinal: totales?.notaFinal,
+    totalesDeFilaParcial: filaCompleta == null && totales != null,
+  );
+}
+
+double? _preferirNota(double? anterior, double? nueva) =>
+    nueva != null && nueva != 0 ? nueva : anterior ?? nueva;
 
 /// Situación de una asignatura según su nota final (o su definitiva).
 enum EstadoMateria {
@@ -96,7 +194,9 @@ class DatosMateria {
   DatosMateria(Asignatura asignatura)
     : materia = _oGuion(asignatura.materia, 'Sin nombre'),
       grupo = _oGuion(asignatura.grupo),
-      meta = 'Item ${asignatura.item ?? '-'} | ${asignatura.codigo}',
+      meta = asignatura.item == null
+          ? asignatura.codigo
+          : 'Item ${asignatura.item} | ${asignatura.codigo}',
       cortes = [
         ('1P', textoNota(asignatura.p1)),
         ('2P', textoNota(asignatura.p2)),

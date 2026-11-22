@@ -83,6 +83,7 @@ class Asignatura {
     this.definitiva,
     this.habilitacion,
     this.notaFinal,
+    this.totalesDeFilaParcial = false,
   });
 
   final String codigo;
@@ -96,6 +97,7 @@ class Asignatura {
   final double? definitiva;
   final double? habilitacion;
   final double? notaFinal;
+  final bool totalesDeFilaParcial;
 
   List<double?> get cortes => [p1, p2, p3, p4];
 

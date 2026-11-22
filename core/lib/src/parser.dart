@@ -117,9 +117,11 @@ List<Asignatura> _extraerFilas(Element grid) {
 
   for (final fila in grid.querySelectorAll('tr')) {
     final datos = <String, String>{};
+    Element? etiquetaCodigo;
     for (final etiqueta in fila.querySelectorAll('label')) {
       final campo = _campos[_nombreCampo(etiqueta)];
       if (campo != null) datos[campo] = limpiarTexto(etiqueta.text);
+      if (campo == 'codigo') etiquetaCodigo = etiqueta;
     }
 
     final codigo = datos['codigo'];
@@ -128,7 +130,8 @@ List<Asignatura> _extraerFilas(Element grid) {
 
     asignaturas.add(
       Asignatura(
-        item: aEntero(datos['item']),
+        item:
+            aEntero(datos['item']) ?? _itemDePrimeraCelda(fila, etiquetaCodigo),
         codigo: codigo,
         materia: datos['materia'] ?? '',
         grupo: (grupo == null || grupo.isEmpty) ? null : grupo,
@@ -146,16 +149,47 @@ List<Asignatura> _extraerFilas(Element grid) {
   return asignaturas;
 }
 
-/// El portal repite cada materia (valor exacto y redondeado a 1 decimal).
-///
-/// Se conserva la primera aparición, que es la que trae la nota exacta.
-List<Asignatura> _deduplicar(List<Asignatura> asignaturas) {
-  final vistas = <(String, String?), Asignatura>{};
-  for (final asignatura in asignaturas) {
-    vistas.putIfAbsent((asignatura.codigo, asignatura.grupo), () => asignatura);
-  }
-  return vistas.values.toList();
+int? _itemDePrimeraCelda(Element fila, Element? etiquetaCodigo) {
+  final primeraCelda = fila.children.firstOrNull;
+  if (primeraCelda?.localName != 'td') return null;
+
+  // En la tabla del portal, el ítem es la primera celda, antes del código.
+  final codigoEnOtraCelda = fila.children
+      .skip(1)
+      .any((celda) => celda.querySelectorAll('label').contains(etiquetaCodigo));
+  return codigoEnOtraCelda
+      ? int.tryParse(_textoCelda(primeraCelda), radix: 10)
+      : null;
 }
+
+/// Conserva las filas con cortes distintos y omite copias de la fila exacta.
+List<Asignatura> _deduplicar(List<Asignatura> asignaturas) {
+  final vistas = <(String, String?), List<Asignatura>>{};
+  final resultado = <Asignatura>[];
+  for (final asignatura in asignaturas) {
+    final filas = vistas.putIfAbsent((
+      asignatura.codigo,
+      asignatura.grupo,
+    ), () => []);
+    if (filas.any((exacta) => _esCopia(exacta, asignatura))) continue;
+    filas.add(asignatura);
+    resultado.add(asignatura);
+  }
+  return resultado;
+}
+
+bool _igualORedondeada(double? exacta, double? candidata) =>
+    exacta == candidata ||
+    (exacta != null && double.parse(exacta.toStringAsFixed(1)) == candidata);
+
+bool _esCopia(Asignatura exacta, Asignatura candidata) =>
+    exacta.p1 == candidata.p1 &&
+    exacta.p2 == candidata.p2 &&
+    exacta.p3 == candidata.p3 &&
+    exacta.p4 == candidata.p4 &&
+    _igualORedondeada(exacta.definitiva, candidata.definitiva) &&
+    exacta.habilitacion == candidata.habilitacion &&
+    _igualORedondeada(exacta.notaFinal, candidata.notaFinal);
 
 Element? _siguienteTd(Element celda) {
   Element? actual = celda.nextElementSibling;

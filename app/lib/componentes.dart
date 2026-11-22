@@ -21,15 +21,18 @@ class Caja extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final paleta = TemaBrutal.de(context);
+    final modo = TemaBrutal.modoDe(context);
+    final paleta = modo.paleta;
+    final minimalista = modo.esMinimalista;
     return Container(
       padding: relleno,
       decoration: BoxDecoration(
         color: fondo ?? paleta.superficie,
+        borderRadius: minimalista ? BorderRadius.circular(12) : null,
         border: grosor > 0
-            ? Border.all(color: paleta.borde, width: grosor)
+            ? Border.all(color: paleta.borde, width: minimalista ? 1 : grosor)
             : null,
-        boxShadow: sombra > 0
+        boxShadow: sombra > 0 && !minimalista
             ? [BoxShadow(color: paleta.sombra, offset: Offset(sombra, sombra))]
             : null,
       ),
@@ -60,7 +63,10 @@ class Negrita extends StatelessWidget {
     texto,
     textAlign: alineacion,
     style: TextStyle(
-      fontFamily: fuenteNegrita,
+      fontFamily: TemaBrutal.modoDe(context).esMinimalista
+          ? null
+          : fuenteNegrita,
+      fontWeight: FontWeight.w700,
       fontSize: tamano,
       height: alturaLinea,
       color: color ?? TemaBrutal.de(context).texto,
@@ -222,10 +228,18 @@ class Campo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final paleta = TemaBrutal.de(context);
+    final modo = TemaBrutal.modoDe(context);
+    final paleta = modo.paleta;
     OutlineInputBorder borde(double ancho) => OutlineInputBorder(
-      borderRadius: BorderRadius.zero,
-      borderSide: BorderSide(color: paleta.borde, width: ancho),
+      borderRadius: modo.esMinimalista
+          ? BorderRadius.circular(12)
+          : BorderRadius.zero,
+      borderSide: modo.esMinimalista
+          ? BorderSide(
+              color: ancho == 5 ? paleta.acento : paleta.borde,
+              width: ancho == 5 ? 2 : 1,
+            )
+          : BorderSide(color: paleta.borde, width: ancho),
     );
     return TextField(
       controller: controlador,

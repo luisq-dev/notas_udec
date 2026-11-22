@@ -43,15 +43,35 @@ class PantallaNotas extends StatelessWidget {
                     sombra: 0,
                   ),
                   const SizedBox(width: 6),
-                  Boton(
-                    texto: controlador.cargando ? '...' : 'ACTUALIZAR',
-                    tamano: 11,
-                    ancho: 92,
-                    alto: 42,
-                    resaltado: true,
-                    alPulsar: controlador.cargando
-                        ? null
-                        : controlador.actualizar,
+                  PopupMenuButton<bool>(
+                    tooltip: 'Configuración',
+                    child: SizedBox(
+                      width: 48,
+                      height: 42,
+                      child: Caja(
+                        grosor: 2,
+                        sombra: 0,
+                        child: Center(
+                          child: Icon(
+                            Icons.settings_outlined,
+                            color: paleta.texto,
+                          ),
+                        ),
+                      ),
+                    ),
+                    onSelected: controlador.cambiarEstilo,
+                    itemBuilder: (_) => [
+                      CheckedPopupMenuItem(
+                        value: false,
+                        checked: !controlador.modo.esMinimalista,
+                        child: const Text('Brutalista'),
+                      ),
+                      CheckedPopupMenuItem(
+                        value: true,
+                        checked: controlador.modo.esMinimalista,
+                        child: const Text('Minimalista'),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -99,98 +119,12 @@ class PantallaNotas extends StatelessWidget {
         'No hay asignaturas en sesión para este periodo. Actualiza más tarde.',
       )
     else ...[
-      _TarjetaResumen(resultado.asignaturas),
-      const SizedBox(height: 16),
       for (final asignatura in resultado.asignaturas) ...[
         _TarjetaMateria(asignatura),
         const SizedBox(height: 16),
       ],
-      const _TarjetaAviso(
-        'El portal repite cada materia en dos filas (valor exacto y '
-        'redondeado). Aquí se muestra una sola vez, con el valor exacto.',
-      ),
     ],
   ];
-}
-
-/// Totales del periodo en tres bloques de color.
-class _TarjetaResumen extends StatelessWidget {
-  const _TarjetaResumen(this.asignaturas);
-
-  final List<Asignatura> asignaturas;
-
-  @override
-  Widget build(BuildContext context) {
-    final paleta = TemaBrutal.de(context);
-    final resumen = ResumenNotas(asignaturas);
-    return Row(
-      spacing: 10,
-      children: [
-        Expanded(
-          child: _CajaResumen(
-            clave: 'aprobadas',
-            etiqueta: 'APROBADAS',
-            valor: resumen.aprobadas,
-            fondo: paleta.acento,
-            color: paleta.sobreAcento,
-          ),
-        ),
-        Expanded(
-          child: _CajaResumen(
-            clave: 'riesgo',
-            etiqueta: 'EN RIESGO',
-            valor: resumen.enRiesgo,
-            fondo: paleta.error,
-            color: paleta.sobreError,
-          ),
-        ),
-        Expanded(
-          child: _CajaResumen(
-            clave: 'pendientes',
-            etiqueta: 'SIN DEFINIR',
-            valor: resumen.pendientes,
-            fondo: paleta.superficie2,
-            color: paleta.tenue,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _CajaResumen extends StatelessWidget {
-  const _CajaResumen({
-    required this.clave,
-    required this.etiqueta,
-    required this.valor,
-    required this.fondo,
-    required this.color,
-  });
-
-  final String clave;
-  final String etiqueta;
-  final int valor;
-  final Color fondo;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) => Caja(
-    key: ValueKey('resumen-$clave'),
-    fondo: fondo,
-    grosor: 2,
-    sombra: 0,
-    relleno: const EdgeInsets.symmetric(horizontal: 4, vertical: 9),
-    child: Column(
-      spacing: 1,
-      children: [
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Negrita(etiqueta, tamano: 10, color: color),
-        ),
-        Negrita('$valor', tamano: 26, color: color),
-      ],
-    ),
-  );
 }
 
 class _TarjetaEstudiante extends StatelessWidget {
@@ -242,21 +176,14 @@ class _TarjetaMateria extends StatelessWidget {
   Widget build(BuildContext context) {
     final paleta = TemaBrutal.de(context);
     final datos = DatosMateria(asignatura);
-    final definitiva = asignatura.definitiva;
-    final estado = estadoDe(asignatura);
-    final (fondoEstado, textoEstado) = switch (estado) {
-      EstadoMateria.aprobada => (paleta.acento, paleta.sobreAcento),
-      EstadoMateria.enRiesgo => (paleta.error, paleta.sobreError),
-      EstadoMateria.pendiente => (paleta.superficie2, paleta.tenue),
-    };
-    // Bloque de color lleno: rojo si pierde, amarillo si aprueba.
-    final (fondoDef, textoDef) = switch (definitiva) {
+    final calculo = CalculoCortes(asignatura);
+    final (fondoDef, textoDef) = switch (calculo.definitiva) {
       null => (paleta.superficie2, paleta.tenue),
       final nota when nota < notaMinimaAprobar => (
         paleta.error,
         paleta.sobreError,
       ),
-      _ => (paleta.acento, paleta.sobreAcento),
+      _ => (Paleta.aprobado, Paleta.sobreAprobado),
     };
 
     return Caja(
@@ -282,24 +209,9 @@ class _TarjetaMateria extends StatelessWidget {
               ),
             ],
           ),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 8,
-            children: [
-              Expanded(
-                child: Text(
-                  datos.meta.toUpperCase(),
-                  style: TextStyle(fontSize: 11, color: paleta.tenue),
-                ),
-              ),
-              Caja(
-                fondo: fondoEstado,
-                grosor: 0,
-                sombra: 0,
-                relleno: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                child: Negrita(estado.etiqueta, tamano: 9, color: textoEstado),
-              ),
-            ],
+          Text(
+            datos.meta.toUpperCase(),
+            style: TextStyle(fontSize: 11, color: paleta.tenue),
           ),
           Row(
             spacing: 5,
@@ -308,21 +220,29 @@ class _TarjetaMateria extends StatelessWidget {
                 Expanded(child: _CeldaNota(etiqueta, valor)),
             ],
           ),
-          Row(
-            spacing: 5,
-            children: [
-              Expanded(
-                child: _CeldaNota(
-                  'DEF',
-                  datos.definitiva,
-                  fondo: fondoDef,
-                  colorTexto: textoDef,
-                  colorEtiqueta: textoDef,
+          IntrinsicHeight(
+            child: Row(
+              spacing: 5,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: _CeldaNota(
+                    'Nota para aprobar',
+                    calculo.textoRequerida,
+                    permitirVariasLineas: true,
+                  ),
                 ),
-              ),
-              Expanded(child: _CeldaNota('HAB', datos.habilitacion)),
-              Expanded(child: _CeldaNota('FINAL', datos.notaFinal)),
-            ],
+                Expanded(
+                  child: _CeldaNota(
+                    'DEF',
+                    calculo.textoDefinitiva,
+                    fondo: fondoDef,
+                    colorTexto: textoDef,
+                    colorEtiqueta: textoDef,
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),
@@ -337,6 +257,7 @@ class _CeldaNota extends StatelessWidget {
     this.fondo,
     this.colorTexto,
     this.colorEtiqueta,
+    this.permitirVariasLineas = false,
   });
 
   final String etiqueta;
@@ -344,27 +265,40 @@ class _CeldaNota extends StatelessWidget {
   final Color? fondo;
   final Color? colorTexto;
   final Color? colorEtiqueta;
+  final bool permitirVariasLineas;
 
   @override
   Widget build(BuildContext context) {
     final paleta = TemaBrutal.de(context);
+    final texto = Negrita(
+      valor,
+      tamano: permitirVariasLineas ? 14 : 20,
+      color:
+          colorTexto ??
+          (valor == '-' || valor == '—' ? paleta.tenue : paleta.texto),
+      alineacion: TextAlign.center,
+    );
     return Caja(
       fondo: fondo ?? paleta.superficie2,
       grosor: 2,
       sombra: 0,
       relleno: const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
       child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
         spacing: 2,
         children: [
-          Negrita(etiqueta, tamano: 11, color: colorEtiqueta ?? paleta.tenue),
           FittedBox(
             fit: BoxFit.scaleDown,
             child: Negrita(
-              valor,
-              tamano: 20,
-              color: colorTexto ?? (valor == '-' ? paleta.tenue : paleta.texto),
+              etiqueta,
+              tamano: 11,
+              color: colorEtiqueta ?? paleta.tenue,
             ),
           ),
+          if (permitirVariasLineas)
+            texto
+          else
+            FittedBox(fit: BoxFit.scaleDown, child: texto),
         ],
       ),
     );

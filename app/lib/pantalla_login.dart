@@ -27,7 +27,7 @@ class BotonTema extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Boton(
-    texto: controlador.modo == ModoTema.oscuro ? 'CLARO' : 'OSCURO',
+    texto: controlador.modo.esOscuro ? 'CLARO' : 'OSCURO',
     alPulsar: controlador.cambiarTema,
     tamano: 11,
     ancho: ancho,

@@ -116,8 +116,7 @@ String pie(ResultadoNotas resultado, {required bool deduplicado}) {
   return [
     'Total: $total asignatura${total == 1 ? '' : 's'}.',
     if (deduplicado && resultado.filasOmitidas > 0)
-      'Nota: el portal repite cada materia en dos filas (valor exacto y '
-          'redondeado); se omitieron ${resultado.filasOmitidas}. '
+      'Se omitieron ${resultado.filasOmitidas} filas repetidas o redondeadas. '
           'Usa --todas para verlas.',
   ].join('\n');
 }

@@ -15,7 +15,7 @@ class NotasApp extends StatelessWidget {
   Widget build(BuildContext context) => ValueListenableBuilder(
     valueListenable: controlador.modoActual,
     builder: (context, modo, _) {
-      final oscuro = modo == ModoTema.oscuro;
+      final oscuro = modo.esOscuro;
       return MaterialApp(
         title: 'Notas UdeC',
         debugShowCheckedModeBanner: false,
@@ -31,7 +31,7 @@ class NotasApp extends StatelessWidget {
                         ? Brightness.light
                         : Brightness.dark,
                   ),
-          child: TemaBrutal(paleta: modo.paleta, child: hijo!),
+          child: TemaBrutal(modo: modo, child: hijo!),
         ),
         home: _Raiz(controlador: controlador),
       );

@@ -339,7 +339,7 @@ void main() {
 
       expect(find.text('ANA MARÍA PÉREZ GÓMEZ'), findsOneWidget);
       expect(find.text('SEGURIDAD DE SOFTWARE'), findsOneWidget);
-      expect(find.text('0.66'), findsWidgets);
+      expect(find.text('0,66'), findsWidgets);
 
       await tester.tap(find.text('CLARO'));
       await tester.pump();
@@ -572,28 +572,100 @@ void main() {
       expect(c.resultado, isNotNull);
     });
 
-    testWidgets('el resumen del periodo y el estado de cada materia', (
+    testWidgets('las tarjetas muestran notas sin etiquetas de estado', (
       tester,
     ) async {
       final c = await montar(tester, correcta);
       await c.iniciarSesion('2026', 'secreta');
       await tester.pumpAndSettle();
 
-      final riesgo = find.byKey(const ValueKey('resumen-riesgo'));
-      expect(riesgo, findsOneWidget);
-      expect(
-        find.descendant(of: riesgo, matching: find.text('3')),
-        findsOneWidget,
+      expect(find.text('DEF'), findsWidgets);
+      expect(find.text('APROBADA'), findsNothing);
+      expect(find.text('APROBADAS'), findsNothing);
+      expect(find.text('EN RIESGO'), findsNothing);
+      expect(find.text('SIN DEFINIR'), findsNothing);
+    });
+
+    testWidgets('actualizar reemplaza las materias al cambiar de periodo', (
+      tester,
+    ) async {
+      final nuevoPeriodo = _html
+          .replaceAll('2026 - 2', '2027 - 1')
+          .replaceAll('value="2026"', 'value="2027"')
+          .replaceAll('value="2"', 'value="1"')
+          .replaceAll('AL17703', 'PR301')
+          .replaceAll('AL17704', 'PR302')
+          .replaceAll('FC17701', 'PR303')
+          .replaceAll('SEGURIDAD DE SOFTWARE', 'PROYECTO INTEGRADOR');
+      var respuesta = _html;
+      Future<String> consultar(String _, String _) async => respuesta;
+      final c = await montar(tester, consultar);
+      await c.iniciarSesion('2026', 'secreta');
+      await tester.pumpAndSettle();
+      expect(find.text('PERIODO 2026-2'), findsOneWidget);
+      expect(find.text('SEGURIDAD DE SOFTWARE'), findsOneWidget);
+
+      respuesta = nuevoPeriodo;
+      await tester.fling(find.byType(ListView), const Offset(0, 400), 1000);
+      await tester.pumpAndSettle();
+
+      expect(find.text('PERIODO 2027-1'), findsOneWidget);
+      expect(find.text('PROYECTO INTEGRADOR'), findsOneWidget);
+      expect(find.text('SEGURIDAD DE SOFTWARE'), findsNothing);
+      expect(c.resultado!.asignaturas.map((materia) => materia.codigo), [
+        'PR301',
+        'PR302',
+        'PR303',
+      ]);
+      expect(c.resultado!.asignaturas.last.p2, isNull);
+
+      c.cerrarSesion();
+      final nuevaSesion = crear(consultar);
+      addTearDown(nuevaSesion.dispose);
+      await nuevaSesion.iniciar();
+      expect(nuevaSesion.resultado!.periodo.texto, '2027-1');
+      expect(nuevaSesion.resultado!.asignaturas, hasLength(3));
+    });
+
+    testWidgets('el engranaje aplica y guarda el estilo de la app', (
+      tester,
+    ) async {
+      final c = await montar(tester, correcta);
+      await c.iniciarSesion('2026', 'secreta');
+      await tester.pumpAndSettle();
+
+      Finder opcion(String texto) => find.ancestor(
+        of: find.text(texto),
+        matching: find.byType(CheckedPopupMenuItem<bool>),
       );
+
+      expect(find.text('ACTUALIZAR'), findsNothing);
+      await tester.tap(find.byTooltip('Configuración'));
+      await tester.pumpAndSettle();
+      await tester.tap(opcion('Minimalista'));
+      await tester.pumpAndSettle();
+
+      expect(c.modo, ModoTema.minimalOscuro);
       expect(
-        find.descendant(
-          of: find.byKey(const ValueKey('resumen-aprobadas')),
-          matching: find.text('0'),
-        ),
-        findsOneWidget,
+        tester.widget<MaterialApp>(find.byType(MaterialApp)).theme,
+        temaDe(ModoTema.minimalOscuro),
       );
-      // El resumen y al menos una materia visible muestran su estado.
-      expect(find.text('EN RIESGO'), findsAtLeastNWidgets(2));
+      expect(find.text('Nota para aprobar'), findsWidgets);
+      expect(find.text('DEF'), findsWidgets);
+      expect(find.text('HAB'), findsNothing);
+      expect(find.text('FINAL'), findsNothing);
+
+      final nuevaSesion = crear(correcta);
+      addTearDown(nuevaSesion.dispose);
+      await nuevaSesion.cargar();
+      expect(nuevaSesion.modo, ModoTema.minimalOscuro);
+
+      await tester.tap(find.byTooltip('Configuración'));
+      await tester.pumpAndSettle();
+      await tester.tap(opcion('Brutalista'));
+      await tester.pumpAndSettle();
+      expect(c.modo, ModoTema.oscuro);
+      expect(almacen.tema, 'oscuro');
     });
 
     testWidgets('deslizar hacia abajo actualiza las notas', (tester) async {

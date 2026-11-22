@@ -98,10 +98,16 @@ class Controlador extends ChangeNotifier {
     await entrarConGuardadas();
   }
 
-  Future<void> cambiarTema() async {
-    modoActual.value = modo.otro;
+  Future<void> cambiarTema() => _guardarTema(modo.otro);
+
+  Future<void> cambiarEstilo(bool minimalista) =>
+      _guardarTema(modo.conEstilo(minimalista));
+
+  Future<void> _guardarTema(ModoTema nuevo) async {
+    if (modo == nuevo) return;
+    modoActual.value = nuevo;
     notifyListeners();
-    await _almacen.guardarTema(modo.name);
+    await _almacen.guardarTema(nuevo.name);
   }
 
   /// Desmarcar la casilla borra de inmediato lo que esté guardado.
@@ -172,7 +178,9 @@ class Controlador extends ChangeNotifier {
     try {
       final html = await _consultar(usuario, password);
       final notas = await _analizar(html);
-      if (consulta == _consultaVigente) await _exito(consulta, notas);
+      if (consulta == _consultaVigente) {
+        await _exito(consulta, consolidarParaApp(notas));
+      }
     } on CredencialesError catch (error) {
       if (consulta == _consultaVigente) await _rechazada(error);
     } catch (error) {

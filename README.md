@@ -23,11 +23,11 @@ script_notas/
 
 ## App Android
 
-La app muestra la cabecera del estudiante, un resumen del periodo (aprobadas,
-en riesgo y sin definir) y una tarjeta por materia con los cortes 1P–4P, la
-definitiva, la habilitación y la nota final. Cada materia lleva su estado en
-texto y color, y las que están en riesgo se destacan en rojo. Desliza la lista
-hacia abajo para actualizar sin usar el botón.
+La app muestra la cabecera del estudiante y una tarjeta por materia y grupo con
+los cortes 1P–4P, la nota requerida en el cuarto corte para aprobar y la
+definitiva acumulada. Los tres primeros cortes pesan 20 % cada uno y el cuarto
+pesa 40 %. Desliza la lista hacia abajo para actualizar. Desde el engranaje
+puedes elegir el estilo Brutalista o Minimalista.
 
 ### Requisitos
 
@@ -59,12 +59,8 @@ publicar actualizaciones que se instalen encima. Sin ese archivo se usa la clave
 depuración. Para compartir, compila sin `--target-platform`: el APK funciona en
 más celulares, aunque pesa más.
 
-La copia ya compilada de esta versión está en
-`dist/Notas-UdeC-2.1.0.apk`; instálala con:
-
-```bash
-adb install -r dist/Notas-UdeC-2.1.0.apk
-```
+Descarga el APK de Android en
+[GitHub Releases](https://github.com/luisq-dev/notas_udec/releases).
 
 También puedes compilarlo en GitHub Actions con el workflow **Compilar APK**.
 
@@ -119,8 +115,8 @@ El rechazo de credenciales se detecta con la variable `pasmsg` del login
 válido!!" no sirven para esto: vienen siempre en el HTML, ocultos.
 
 El parser usa los atributos `name` de las etiquetas de `#GridTable` (por ejemplo
-`label_codmat` o `label_defnts`), no las posiciones. El portal devuelve cada
-materia dos veces, con el valor exacto y el redondeado: se conserva la exacta.
+`label_codmat` o `label_defnts`), no las posiciones. Se conservan las filas con
+notas distintas de una misma materia y se omiten las copias redondeadas.
 
 ## Tests
 

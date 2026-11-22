@@ -44,7 +44,7 @@ void main() {
     test('la salida de consola coincide', () {
       expect(
         textoCompleto(resultado, deduplicado: true),
-        _fixture('salida_esperada.txt').trimRight(),
+        _fixture('salida_esperada.txt').replaceAll('\r\n', '\n').trimRight(),
       );
     });
   });
@@ -78,6 +78,49 @@ void main() {
       final todas = parsearNotas(html, deduplicar: false);
       expect(todas.asignaturas, hasLength(6));
       expect(todas.filasOmitidas, 0);
+    });
+
+    test('conserva filas de la misma materia con cortes distintos', () {
+      String fila(int item, double p2, double p3, double definitiva) =>
+          '''
+        <tr>
+          <td>${item == 7 ? '<span>$item</span>' : '<label name="label_#">$item</label>'}</td>
+          <td><label name="label_codmat">AL24103</label></td>
+          <td><label name="label_nrogrp">A5</label></td>
+          <td><label name="label_ntants">4.3</label></td>
+          <td><label name="label_ntbnts">$p2</label></td>
+          <td><label name="label_ntcnts">$p3</label></td>
+          <td><label name="label_defnts">$definitiva</label></td>
+        </tr>
+      ''';
+
+      final notas = parsearNotas('''
+        <table id="GridTable">
+          ${fila(7, 0, 0, 0.86)}
+          ${fila(8, 5, 0, 1.86)}
+          ${fila(9, 0, 4.5, 1.76)}
+          ${fila(10, 0, 4.5, 1.8)}
+        </table>
+      ''');
+
+      expect(notas.asignaturas.map((fila) => fila.item), [7, 8, 9]);
+      expect(notas.asignaturas[1].p2, 5);
+      expect(notas.asignaturas[2].p3, 4.5);
+      expect(notas.asignaturas[2].definitiva, 1.76);
+      expect(notas.filasOmitidas, 1);
+      final consolidada = consolidarParaApp(notas).asignaturas.single;
+      expect(DatosMateria(consolidada).meta, 'Item 7 | AL24103');
+    });
+
+    test('un código numérico en la primera celda no es un ítem', () {
+      final notas = parsearNotas('''
+        <table id="GridTable"><tr>
+          <td><label name="label_codmat">12345</label></td>
+          <td><label name="label_nommat">MATERIA DE PRUEBA</label></td>
+        </tr></table>
+      ''');
+
+      expect(notas.asignaturas.single.item, isNull);
     });
 
     test('valores vacíos y coma decimal', () {

@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 
 /// Colores planos y de alto contraste del estilo brutalista.
 class Paleta {
+  static const aprobado = Color(0xFF166534);
+  static const sobreAprobado = Colors.white;
+
   const Paleta({
     required this.fondo,
     required this.superficie,
@@ -61,6 +64,38 @@ enum ModoTema {
       sobreError: Color(0xFFFFFFFF),
     ),
     Brightness.light,
+  ),
+  minimalOscuro(
+    Paleta(
+      fondo: Color(0xFF111827),
+      superficie: Color(0xFF1F2937),
+      superficie2: Color(0xFF283548),
+      texto: Color(0xFFF9FAFB),
+      tenue: Color(0xFFCBD5E1),
+      borde: Color(0xFF475569),
+      sombra: Colors.transparent,
+      acento: Color(0xFFBFDBFE),
+      sobreAcento: Color(0xFF172554),
+      error: Color(0xFFFFB4AB),
+      sobreError: Color(0xFF5F1414),
+    ),
+    Brightness.dark,
+  ),
+  minimalClaro(
+    Paleta(
+      fondo: Color(0xFFF6F8FC),
+      superficie: Colors.white,
+      superficie2: Color(0xFFEDF2F9),
+      texto: Color(0xFF172033),
+      tenue: Color(0xFF475569),
+      borde: Color(0xFFD7E0ED),
+      sombra: Colors.transparent,
+      acento: Color(0xFF1E40AF),
+      sobreAcento: Colors.white,
+      error: Color(0xFFB42318),
+      sobreError: Colors.white,
+    ),
+    Brightness.light,
   );
 
   const ModoTema(this.paleta, this.brillo);
@@ -68,7 +103,22 @@ enum ModoTema {
   final Paleta paleta;
   final Brightness brillo;
 
-  ModoTema get otro => this == oscuro ? claro : oscuro;
+  bool get esMinimalista => this == minimalClaro || this == minimalOscuro;
+  bool get esOscuro => brillo == Brightness.dark;
+
+  ModoTema get otro => switch (this) {
+    oscuro => claro,
+    claro => oscuro,
+    minimalOscuro => minimalClaro,
+    minimalClaro => minimalOscuro,
+  };
+
+  ModoTema conEstilo(bool minimalista) => switch ((minimalista, esOscuro)) {
+    (true, true) => minimalOscuro,
+    (true, false) => minimalClaro,
+    (false, true) => oscuro,
+    (false, false) => claro,
+  };
 
   static ModoTema desdeNombre(String? nombre) =>
       values.where((modo) => modo.name == nombre).firstOrNull ?? oscuro;
@@ -89,7 +139,7 @@ ThemeData _crearTema(ModoTema modo) {
   return ThemeData(
     brightness: modo.brillo,
     scaffoldBackgroundColor: paleta.fondo,
-    fontFamily: fuenteMono,
+    fontFamily: modo.esMinimalista ? null : fuenteMono,
     useMaterial3: false,
     splashFactory: NoSplash.splashFactory,
     highlightColor: Colors.transparent,
@@ -119,13 +169,15 @@ class _SinTransicion extends PageTransitionsBuilder {
 
 /// Acceso a la paleta desde cualquier widget.
 class TemaBrutal extends InheritedWidget {
-  const TemaBrutal({super.key, required this.paleta, required super.child});
+  const TemaBrutal({super.key, required this.modo, required super.child});
 
-  final Paleta paleta;
+  final ModoTema modo;
 
-  static Paleta de(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<TemaBrutal>()!.paleta;
+  static ModoTema modoDe(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<TemaBrutal>()!.modo;
+
+  static Paleta de(BuildContext context) => modoDe(context).paleta;
 
   @override
-  bool updateShouldNotify(TemaBrutal anterior) => paleta != anterior.paleta;
+  bool updateShouldNotify(TemaBrutal anterior) => modo != anterior.modo;
 }
