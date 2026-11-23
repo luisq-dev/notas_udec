@@ -1,15 +1,23 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'actualizaciones.dart';
 import 'controlador.dart';
 import 'pantalla_login.dart';
 import 'pantalla_notas.dart';
 import 'tema.dart';
 
 class NotasApp extends StatelessWidget {
-  const NotasApp({super.key, required this.controlador});
+  const NotasApp({
+    super.key,
+    required this.controlador,
+    this.buscarActualizaciones = false,
+  });
 
   final Controlador controlador;
+  final bool buscarActualizaciones;
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
@@ -33,26 +41,45 @@ class NotasApp extends StatelessWidget {
                   ),
           child: TemaBrutal(modo: modo, child: hijo!),
         ),
-        home: _Raiz(controlador: controlador),
+        home: _Raiz(
+          controlador: controlador,
+          buscarActualizaciones: buscarActualizaciones,
+        ),
       );
     },
   );
 }
 
-class _Raiz extends StatelessWidget {
-  const _Raiz({required this.controlador});
+class _Raiz extends StatefulWidget {
+  const _Raiz({required this.controlador, required this.buscarActualizaciones});
 
   final Controlador controlador;
+  final bool buscarActualizaciones;
+
+  @override
+  State<_Raiz> createState() => _RaizState();
+}
+
+class _RaizState extends State<_Raiz> {
+  @override
+  void initState() {
+    super.initState();
+    if (widget.buscarActualizaciones) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(avisarSiHayActualizacion(context));
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: controlador,
+    listenable: widget.controlador,
     builder: (context, _) => IndexedStack(
-      index: controlador.pantalla == Pantalla.login ? 0 : 1,
+      index: widget.controlador.pantalla == Pantalla.login ? 0 : 1,
       children: [
-        PantallaLogin(controlador: controlador),
-        if (controlador.pantalla == Pantalla.notas)
-          PantallaNotas(controlador: controlador)
+        PantallaLogin(controlador: widget.controlador),
+        if (widget.controlador.pantalla == Pantalla.notas)
+          PantallaNotas(controlador: widget.controlador)
         else
           const SizedBox.shrink(),
       ],

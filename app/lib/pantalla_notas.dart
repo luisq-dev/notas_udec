@@ -45,6 +45,19 @@ class PantallaNotas extends StatelessWidget {
                   const SizedBox(width: 6),
                   PopupMenuButton<bool>(
                     tooltip: 'Configuración',
+                    onSelected: controlador.cambiarEstilo,
+                    itemBuilder: (_) => [
+                      CheckedPopupMenuItem(
+                        value: false,
+                        checked: !controlador.modo.esMinimalista,
+                        child: const Text('Brutalista'),
+                      ),
+                      CheckedPopupMenuItem(
+                        value: true,
+                        checked: controlador.modo.esMinimalista,
+                        child: const Text('Minimalista'),
+                      ),
+                    ],
                     child: SizedBox(
                       width: 48,
                       height: 42,
@@ -59,19 +72,6 @@ class PantallaNotas extends StatelessWidget {
                         ),
                       ),
                     ),
-                    onSelected: controlador.cambiarEstilo,
-                    itemBuilder: (_) => [
-                      CheckedPopupMenuItem(
-                        value: false,
-                        checked: !controlador.modo.esMinimalista,
-                        child: const Text('Brutalista'),
-                      ),
-                      CheckedPopupMenuItem(
-                        value: true,
-                        checked: controlador.modo.esMinimalista,
-                        child: const Text('Minimalista'),
-                      ),
-                    ],
                   ),
                 ],
               ),
@@ -86,10 +86,16 @@ class PantallaNotas extends StatelessWidget {
                           ? Future<void>.value()
                           : controlador.actualizar(),
                       child: Scrollbar(
-                        child: ListView(
+                        child: ListView.separated(
                           physics: const AlwaysScrollableScrollPhysics(),
                           padding: const EdgeInsets.fromLTRB(14, 14, 20, 20),
-                          children: _tarjetas(resultado),
+                          itemCount: resultado.asignaturas.isEmpty
+                              ? 2
+                              : resultado.asignaturas.length + 1,
+                          separatorBuilder: (_, _) =>
+                              const SizedBox(height: 16),
+                          itemBuilder: (_, indice) =>
+                              _tarjeta(resultado, indice),
                         ),
                       ),
                     ),
@@ -111,20 +117,15 @@ class PantallaNotas extends StatelessWidget {
     );
   }
 
-  List<Widget> _tarjetas(ResultadoNotas resultado) => [
-    _TarjetaEstudiante(resultado),
-    const SizedBox(height: 16),
-    if (resultado.asignaturas.isEmpty)
-      const _TarjetaAviso(
+  Widget _tarjeta(ResultadoNotas resultado, int indice) {
+    if (indice == 0) return _TarjetaEstudiante(resultado);
+    if (resultado.asignaturas.isEmpty) {
+      return const _TarjetaAviso(
         'No hay asignaturas en sesión para este periodo. Actualiza más tarde.',
-      )
-    else ...[
-      for (final asignatura in resultado.asignaturas) ...[
-        _TarjetaMateria(asignatura),
-        const SizedBox(height: 16),
-      ],
-    ],
-  ];
+      );
+    }
+    return _TarjetaMateria(resultado.asignaturas[indice - 1]);
+  }
 }
 
 class _TarjetaEstudiante extends StatelessWidget {

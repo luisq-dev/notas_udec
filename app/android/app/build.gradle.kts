@@ -1,7 +1,6 @@
 import java.util.Properties
 
-// Credenciales de firma, fuera de git. Sin este archivo (por ejemplo, en CI) se
-// usa la clave de depuración.
+// Credenciales de producción, fuera de git.
 val propiedadesFirma = Properties().apply {
     val archivo = rootProject.file("key.properties")
     if (archivo.exists()) archivo.inputStream().use { load(it) }
@@ -40,7 +39,7 @@ android {
     signingConfigs {
         if (propiedadesFirma.isNotEmpty()) {
             create("propia") {
-                storeFile = file(propiedadesFirma.getProperty("storeFile"))
+                storeFile = rootProject.file(propiedadesFirma.getProperty("storeFile"))
                 storePassword = propiedadesFirma.getProperty("storePassword")
                 keyAlias = propiedadesFirma.getProperty("keyAlias")
                 keyPassword = propiedadesFirma.getProperty("keyPassword")
@@ -49,11 +48,17 @@ android {
     }
 
     buildTypes {
-        val firma = signingConfigs.findByName("propia") ?: signingConfigs.getByName("debug")
-        // La misma clave en ambos modos: `flutter run` puede instalarse sobre el
-        // APK de release sin desinstalar ni perder los datos guardados.
-        debug { signingConfig = firma }
-        release { signingConfig = firma }
+        release { signingConfig = signingConfigs.findByName("propia") }
+    }
+}
+
+tasks.configureEach {
+    if (name == "preReleaseBuild") {
+        doFirst {
+            check(propiedadesFirma.isNotEmpty()) {
+                "Configura android/key.properties para compilar un APK de producción."
+            }
+        }
     }
 }
 

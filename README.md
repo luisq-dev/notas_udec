@@ -53,16 +53,26 @@ flutter build apk --release --target-platform android-arm64
 adb install -r build/app/outputs/flutter-apk/app-release.apk
 ```
 
-El APK se firma con la clave de `android/key.properties`, que no se sube a git.
-**Guarda una copia de esa clave y de su contraseña:** sin ellas no se pueden
-publicar actualizaciones que se instalen encima. Sin ese archivo se usa la clave de
-depuración. Para compartir, compila sin `--target-platform`: el APK funciona en
-más celulares, aunque pesa más.
+El APK de producción requiere `android/key.properties` con `storeFile`
+(ruta relativa a `android/`), `storePassword`, `keyAlias` y `keyPassword`.
+Guarda una copia privada del almacén de claves y su contraseña para poder
+publicar actualizaciones con la misma firma. Para compartir, compila sin
+`--target-platform` y obtendrás un APK para más dispositivos.
 
 Descarga el APK de Android en
 [GitHub Releases](https://github.com/luisq-dev/notas_udec/releases).
 
-También puedes compilarlo en GitHub Actions con el workflow **Compilar APK**.
+El workflow **Compilar APK** genera un APK de depuración para pruebas.
+
+### Actualizar desde la app
+
+Al iniciar una compilación de producción, la app consulta la última Release
+pública en GitHub. Para distribuir una nueva versión, sube tanto
+`versionName` como `versionCode` en `app/pubspec.yaml` y publica el APK
+firmado como `Notas-UdeC-X.Y.Z.apk` bajo la etiqueta `vX.Y.Z`. La app
+verifica el SHA-256 publicado antes de abrir el instalador de Android.
+Android puede pedir autorización para instalar. Si la versión instalada se
+firmó con otra clave, la migración exige reinstalar la app.
 
 ### Qué guarda
 

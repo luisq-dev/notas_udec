@@ -210,15 +210,28 @@ void main() {
       expect(transporte.llamadas.last.cabeceras['Cookie'], 'a=2');
     });
 
-    test('las cookies no viajan a otro servidor', () async {
-      const externo = 'https://otro.test/x';
+    test('bloquea un cambio de origen antes de reenviar el login', () async {
       final (cliente, transporte) = crear({
-        urlNotas: [_ok('', estado: 302, ubicacion: externo)],
-        externo: [_ok('<div id="panel"></div>', url: externo)],
+        _base: [_ok('')],
+        urlLogin: [_ok('', estado: 307, ubicacion: 'https://otro.test/x')],
       });
       cliente.cargarCookies({'JSESSIONID': 'SES'});
-      await cliente.fetchNotas();
-      expect(transporte.llamadas.last.cabeceras, isNot(contains('Cookie')));
+      await expectLater(
+        cliente.login('usuario', 'clave'),
+        throwsA(isA<ErrorRed>()),
+      );
+      expect(transporte.llamadas.map((peticion) => peticion.url.toString()), [
+        _base,
+        urlLogin,
+      ]);
+    });
+
+    test('bloquea una redirección al mismo host por HTTP', () async {
+      final (cliente, transporte) = crear({
+        urlNotas: [_ok('', estado: 302, ubicacion: 'http://portal.test/x')],
+      });
+      await expectLater(cliente.fetchNotas(), throwsA(isA<ErrorRed>()));
+      expect(transporte.llamadas, hasLength(1));
     });
 
     test('corta los bucles de redirección', () async {

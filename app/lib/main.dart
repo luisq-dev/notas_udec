@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -14,6 +15,8 @@ Future<void> main() async {
     SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]),
     controlador.cargar(),
   ).wait;
-  runApp(NotasApp(controlador: controlador));
+  runApp(
+    NotasApp(controlador: controlador, buscarActualizaciones: kReleaseMode),
+  );
   unawaited(controlador.entrarConGuardadas());
 }

@@ -176,7 +176,13 @@ class ClienteSmaix {
           ubicacion == null) {
         return respuesta;
       }
-      urlActual = urlActual.resolve(ubicacion);
+      final destino = urlActual.resolve(ubicacion);
+      if (destino.scheme != baseUrl.scheme ||
+          destino.origin != baseUrl.origin ||
+          destino.userInfo.isNotEmpty) {
+        throw const ErrorRed('El portal redirigió fuera de su origen.');
+      }
+      urlActual = destino;
       if (!const {307, 308}.contains(respuesta.estado)) {
         metodoActual = 'GET';
         cuerpoActual = null;
