@@ -88,6 +88,11 @@ estable. La app verifica el SHA-256 que GitHub incluye en los metadatos del
 archivo antes de abrir el instalador de Android. Android puede pedir
 autorización para instalar.
 
+**Migración a 2.3.1.** Esta versión usa una firma de producción nueva.
+Si vienes de 2.3.0 o de una versión anterior, descarga el APK de la Release
+antes de desinstalar la app anterior. Después instala el APK e inicia sesión
+de nuevo. Al desinstalar se eliminan los datos guardados en la app.
+
 ### Qué guarda
 
 - Con **Recordar código y contraseña** marcado (por defecto), los guarda tras un
