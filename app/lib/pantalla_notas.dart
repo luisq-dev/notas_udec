@@ -3,6 +3,7 @@ import 'package:notas_core/notas_core.dart';
 
 import 'componentes.dart';
 import 'controlador.dart';
+import 'pantalla_configuracion.dart';
 import 'pantalla_login.dart';
 import 'tema.dart';
 
@@ -13,7 +14,8 @@ class PantallaNotas extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final paleta = TemaBrutal.de(context);
+    final modo = TemaBrutal.modoDe(context);
+    final paleta = modo.paleta;
     final resultado = controlador.resultado;
     final aviso = controlador.avisoNotas;
 
@@ -22,58 +24,24 @@ class PantallaNotas extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Caja(
-              sombra: 0,
-              relleno: const EdgeInsets.all(8),
-              child: Row(
-                children: [
-                  const Expanded(child: Negrita('NOTAS', tamano: 18)),
-                  Boton(
-                    texto: 'SALIR',
-                    tamano: 11,
-                    ancho: 60,
-                    alto: 42,
-                    alPulsar: controlador.cerrarSesion,
-                  ),
-                  const SizedBox(width: 6),
-                  BotonTema(
-                    controlador: controlador,
-                    ancho: 66,
-                    alto: 42,
-                    sombra: 0,
-                  ),
-                  const SizedBox(width: 6),
-                  PopupMenuButton<bool>(
-                    tooltip: 'Configuración',
-                    onSelected: controlador.cambiarEstilo,
-                    itemBuilder: (_) => [
-                      CheckedPopupMenuItem(
-                        value: false,
-                        checked: !controlador.modo.esMinimalista,
-                        child: const Text('Brutalista'),
-                      ),
-                      CheckedPopupMenuItem(
-                        value: true,
-                        checked: controlador.modo.esMinimalista,
-                        child: const Text('Minimalista'),
-                      ),
-                    ],
-                    child: SizedBox(
-                      width: 48,
-                      height: 42,
-                      child: Caja(
-                        grosor: 2,
-                        sombra: 0,
-                        child: Center(
-                          child: Icon(
-                            Icons.settings_outlined,
-                            color: paleta.texto,
-                          ),
-                        ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 12, 20, 6),
+              child: Caja(
+                fondo: paleta.fondo,
+                grosor: 0,
+                sombra: 0,
+                child: Row(
+                  spacing: modo.esMinimalista ? 6 : 9,
+                  children: [
+                    Expanded(
+                      child: Negrita(
+                        'NOTAS',
+                        tamano: modo.esMinimalista ? 20 : 30,
                       ),
                     ),
-                  ),
-                ],
+                    BotonConfiguracion(controlador: controlador),
+                  ],
+                ),
               ),
             ),
             Expanded(
@@ -124,7 +92,7 @@ class PantallaNotas extends StatelessWidget {
         'No hay asignaturas en sesión para este periodo. Actualiza más tarde.',
       );
     }
-    return _TarjetaMateria(resultado.asignaturas[indice - 1]);
+    return _TarjetaMateria(resultado.asignaturas[indice - 1], indice - 1);
   }
 }
 
@@ -135,18 +103,44 @@ class _TarjetaEstudiante extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = TemaBrutal.de(context).sobreAcento;
+    final modo = TemaBrutal.modoDe(context);
+    final paleta = modo.paleta;
+    final color = modo.esMinimalista ? paleta.texto : paleta.sobreAcento;
     final datos = DatosEstudiante(resultado);
     final fino = TextStyle(fontSize: 11, color: color);
     return Caja(
-      fondo: TemaBrutal.de(context).acento,
+      fondo: modo.esMinimalista ? paleta.superficie : paleta.acento,
       relleno: const EdgeInsets.all(14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 4,
         children: [
-          Negrita('PERIODO ${datos.periodo}', tamano: 11, color: color),
-          Negrita(datos.nombre.toUpperCase(), tamano: 22, color: color),
+          if (modo.esMinimalista)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Caja(
+                fondo: paleta.acento,
+                radio: radioCapsula,
+                grosor: 0,
+                relleno: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
+                child: Negrita(
+                  'PERIODO ${datos.periodo}',
+                  tamano: 11,
+                  color: paleta.sobreAcento,
+                ),
+              ),
+            )
+          else
+            Negrita('PERIODO ${datos.periodo}', tamano: 11, color: color),
+          Negrita(
+            datos.nombre.toUpperCase(),
+            tamano: modo.esMinimalista ? 22 : 28,
+            alturaLinea: modo.esMinimalista ? null : 1.05,
+            color: color,
+          ),
           Text(
             [
               'CÓDIGO ${datos.codigo}',
@@ -169,13 +163,15 @@ class _TarjetaEstudiante extends StatelessWidget {
 }
 
 class _TarjetaMateria extends StatelessWidget {
-  const _TarjetaMateria(this.asignatura);
+  const _TarjetaMateria(this.asignatura, this.indice);
 
   final Asignatura asignatura;
+  final int indice;
 
   @override
   Widget build(BuildContext context) {
-    final paleta = TemaBrutal.de(context);
+    final modo = TemaBrutal.modoDe(context);
+    final paleta = modo.paleta;
     final datos = DatosMateria(asignatura);
     final calculo = CalculoCortes(asignatura);
     final (fondoDef, textoDef) = switch (calculo.definitiva) {
@@ -184,10 +180,13 @@ class _TarjetaMateria extends StatelessWidget {
         paleta.error,
         paleta.sobreError,
       ),
-      _ => (Paleta.aprobado, Paleta.sobreAprobado),
+      _ =>
+        modo.esMinimalista
+            ? (paleta.acento, paleta.sobreAcento)
+            : (Paleta.aprobado, Paleta.sobreAprobado),
     };
 
-    return Caja(
+    final tarjeta = Caja(
       relleno: const EdgeInsets.all(12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -197,17 +196,25 @@ class _TarjetaMateria extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: 8,
             children: [
-              Expanded(child: Negrita(datos.materia.toUpperCase(), tamano: 15)),
-              ColoredBox(
-                color: paleta.texto,
-                child: SizedBox(
-                  width: 44,
-                  height: 28,
-                  child: Center(
-                    child: Negrita(datos.grupo, color: paleta.fondo),
-                  ),
+              Expanded(
+                child: Negrita(
+                  datos.materia.toUpperCase(),
+                  tamano: modo.esMinimalista ? 15 : 18,
                 ),
               ),
+              if (modo.esMinimalista)
+                Caja(
+                  fondo: paleta.superficie2,
+                  radio: radioCapsula,
+                  grosor: 0,
+                  child: SizedBox(
+                    width: 44,
+                    height: 28,
+                    child: Center(
+                      child: Negrita(datos.grupo, color: paleta.texto),
+                    ),
+                  ),
+                ),
             ],
           ),
           Text(
@@ -247,6 +254,27 @@ class _TarjetaMateria extends StatelessWidget {
           ),
         ],
       ),
+    );
+    if (modo.esMinimalista) return tarjeta;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Align(
+          alignment: Alignment.centerLeft,
+          child: Padding(
+            padding: const EdgeInsets.only(left: 12),
+            child: Caja(
+              fondo: coloresMateria[indice % coloresMateria.length],
+              grosor: 2,
+              sombra: 4,
+              radio: const BorderRadius.vertical(top: Radius.circular(8)),
+              relleno: const EdgeInsets.fromLTRB(10, 4, 10, 3),
+              child: Negrita('GRUPO ${datos.grupo}', color: Colors.black),
+            ),
+          ),
+        ),
+        tarjeta,
+      ],
     );
   }
 }

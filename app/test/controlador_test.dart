@@ -1,13 +1,77 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notas_core/notas_core.dart';
 import 'package:notas_udec/almacen.dart';
 import 'package:notas_udec/app.dart';
 import 'package:notas_udec/controlador.dart';
 import 'package:notas_udec/tema.dart';
+
+class PortalFalso extends SesionPortal {
+  @override
+  Future<List<Comprobante>> comprobantes(
+    String usuario,
+    String password,
+  ) async => [
+    Comprobante(
+      enlacePse: Uri.parse(
+        'https://sma.unicartagena.edu.co:8443/Smaix20/vista/formPayZonaPagoPSE.jsp?uuid=prueba',
+      ),
+      numero: '9001',
+      tipo: 'Matrícula',
+      periodo: '2026-2',
+      descripcion: 'Matrícula académica',
+      valorOrdinario: '100000',
+      fechaOrdinaria: '2026-08-01',
+      valorExtraordinario: '110000',
+      fechaExtraordinaria: '2026-08-08',
+    ),
+  ];
+
+  @override
+  Future<Uint8List> comprobante(
+    String usuario,
+    String password,
+    String numero,
+  ) async => Uint8List.fromList([37, 80, 68, 70, 45]);
+
+  @override
+  Future<List<MateriaPensum>> pensum(String usuario, String password) async => [
+    const MateriaPensum(
+      codigo: 'MAT202',
+      nombre: 'Cálculo',
+      modulo: 2,
+      creditos: 3,
+      estado: 'Cursada',
+    ),
+  ];
+
+  @override
+  Future<Uint8List> horario(
+    String usuario,
+    String password,
+    String periodo,
+  ) async => Uint8List.fromList([37, 80, 68, 70, 45]);
+
+  @override
+  Future<List<String>> periodosHistoricos(
+    String usuario,
+    String password,
+  ) async => ['2025-2'];
+
+  @override
+  Future<List<NotaHistorica>> historico(
+    String usuario,
+    String password,
+    String periodo,
+  ) async => [
+    const NotaHistorica(codigo: 'MAT101', materia: 'Álgebra', nota: '4.2'),
+  ];
+}
 
 class AlmacenFalso implements Almacen {
   String? tema;
@@ -56,6 +120,7 @@ void main() {
   Controlador crear(Consultar consultar) => Controlador(
     almacen: almacen,
     consultar: consultar,
+    portal: PortalFalso(),
     analizar: (html) async => parsearNotas(html),
     ahora: () => DateTime(2026, 11, 4, 9, 5),
   );
@@ -276,7 +341,7 @@ void main() {
     test('cambia y se guarda', () async {
       final c = crear(correcta);
       expect(c.modo, ModoTema.oscuro);
-      await c.cambiarTema();
+      await c.cambiarTema(Apariencia.claro);
       expect(c.modo, ModoTema.claro);
       expect(almacen.tema, 'claro');
     });
@@ -341,11 +406,15 @@ void main() {
       expect(find.text('SEGURIDAD DE SOFTWARE'), findsOneWidget);
       expect(find.text('0,66'), findsWidgets);
 
-      await tester.tap(find.text('CLARO'));
-      await tester.pump();
-      expect(find.text('OSCURO'), findsOneWidget);
+      expect(find.text('Claro'), findsNothing);
+      expect(find.text('Cerrar sesión'), findsNothing);
+      await tester.tap(find.byTooltip('Configuración'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Claro'));
+      await tester.pumpAndSettle();
+      expect(find.byType(BackButton), findsOneWidget);
 
-      await tester.tap(find.text('SALIR'));
+      await tester.tap(find.text('Cerrar sesión'));
       await tester.pumpAndSettle();
       expect(find.text('NOTAS\nUDEC'), findsOneWidget);
       expect(
@@ -634,15 +703,10 @@ void main() {
       await c.iniciarSesion('2026', 'secreta');
       await tester.pumpAndSettle();
 
-      Finder opcion(String texto) => find.ancestor(
-        of: find.text(texto),
-        matching: find.byType(CheckedPopupMenuItem<bool>),
-      );
-
       expect(find.text('ACTUALIZAR'), findsNothing);
       await tester.tap(find.byTooltip('Configuración'));
       await tester.pumpAndSettle();
-      await tester.tap(opcion('Minimalista'));
+      await tester.tap(find.text('Minimalista'));
       await tester.pumpAndSettle();
 
       expect(c.modo, ModoTema.minimalOscuro);
@@ -650,6 +714,8 @@ void main() {
         tester.widget<MaterialApp>(find.byType(MaterialApp)).theme,
         temaDe(ModoTema.minimalOscuro),
       );
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
       expect(find.text('Nota para aprobar'), findsWidgets);
       expect(find.text('DEF'), findsWidgets);
       expect(find.text('HAB'), findsNothing);
@@ -662,10 +728,156 @@ void main() {
 
       await tester.tap(find.byTooltip('Configuración'));
       await tester.pumpAndSettle();
-      await tester.tap(opcion('Brutalista'));
+      await tester.tap(find.text('Brutalista'));
       await tester.pumpAndSettle();
       expect(c.modo, ModoTema.oscuro);
       expect(almacen.tema, 'oscuro');
+    });
+
+    testWidgets('adaptativo sigue el sistema y conserva el estilo', (
+      tester,
+    ) async {
+      final plataforma = tester.binding.platformDispatcher;
+      plataforma.platformBrightnessTestValue = Brightness.light;
+      addTearDown(plataforma.clearPlatformBrightnessTestValue);
+      final c = await montar(tester, correcta);
+      await c.iniciarSesion('2026', 'secreta');
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Configuración'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Adaptativo'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Minimalista'));
+      await tester.pumpAndSettle();
+
+      ThemeData? temaVisible() =>
+          tester.widget<MaterialApp>(find.byType(MaterialApp)).theme;
+      expect(temaVisible(), temaDe(ModoTema.minimalClaro));
+      plataforma.platformBrightnessTestValue = Brightness.dark;
+      await tester.pumpAndSettle();
+      expect(temaVisible(), temaDe(ModoTema.minimalOscuro));
+      expect(almacen.tema, 'minimalAdaptativo');
+
+      final nuevaSesion = crear(correcta);
+      addTearDown(nuevaSesion.dispose);
+      await nuevaSesion.cargar();
+      expect(nuevaSesion.modo, ModoTema.minimalAdaptativo);
+    });
+
+    testWidgets('consulta horario, histórico, pénsum y comprobantes', (
+      tester,
+    ) async {
+      const canal = MethodChannel('org.scriptnotas.notas_udec/portal');
+      final mensajero = tester.binding.defaultBinaryMessenger;
+      final llamadas = <MethodCall>[];
+      final pagina = base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAABQAAAAeCAIAAACjcKk8AAAAIklEQVR4nGP8//cDA7mAiWydo5pHNY9qHtU8qnlU8xDQDAC8FAMolxSkVAAAAABJRU5ErkJggg==',
+      );
+      mensajero.setMockMethodCallHandler(canal, (llamada) async {
+        llamadas.add(llamada);
+        return switch (llamada.method) {
+          'renderizarPdf' => [pagina],
+          'guardarPdf' => true,
+          _ => null,
+        };
+      });
+      addTearDown(() => mensajero.setMockMethodCallHandler(canal, null));
+      final c = await montar(tester, correcta);
+      expect(find.byType(NavigationBar), findsNothing);
+      await c.iniciarSesion('2026', 'secreta');
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Horario'));
+      await tester.pumpAndSettle();
+      expect(find.text('Horario de clases'), findsWidgets);
+      expect(llamadas.single.method, 'renderizarPdf');
+      expect(find.textContaining('dos dedos en horizontal'), findsOneWidget);
+      final visor = find.byType(InteractiveViewer);
+      final imagen = tester.widget<Image>(find.byType(Image).last);
+      await tester.runAsync(
+        () => precacheImage(imagen.image, tester.element(visor)),
+      );
+      await tester.pumpAndSettle();
+      final punto = tester.getTopLeft(visor) + const Offset(75, 75);
+      final transformacion = tester
+          .widget<InteractiveViewer>(visor)
+          .transformationController!;
+      for (final escala in [2.5, 1.0]) {
+        await tester.tapAt(punto);
+        await tester.pump(const Duration(milliseconds: 70));
+        await tester.tapAt(punto);
+        await tester.pumpAndSettle();
+        expect(transformacion.value.getMaxScaleOnAxis(), escala);
+      }
+      await tester.tap(find.text('Descargar PDF original'));
+      await tester.pumpAndSettle();
+      expect(llamadas.last.method, 'guardarPdf');
+      expect((llamadas.last.arguments as Map)['bytes'], [37, 80, 68, 70, 45]);
+
+      await tester.tap(find.text('Histórico'));
+      await tester.pumpAndSettle();
+      expect(find.text('Histórico de notas'), findsOneWidget);
+      await tester.tap(find.byType(DropdownButton<String>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('2025-2').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Álgebra'), findsOneWidget);
+
+      await tester.tap(find.text('Perfil'));
+      await tester.pumpAndSettle();
+      expect(find.byType(SelectableText), findsWidgets);
+
+      await tester.ensureVisible(find.text('Ver pénsum'));
+      await tester.tap(find.text('Ver pénsum'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Semestre 2'));
+      await tester.pumpAndSettle();
+      expect(find.text('Cálculo'), findsOneWidget);
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Trámites'), findsNothing);
+      await tester.tap(find.text('Recibos'));
+      await tester.pumpAndSettle();
+      expect(find.text('Comprobantes generados'), findsOneWidget);
+      expect(find.text('Matrícula académica'), findsOneWidget);
+      await tester.ensureVisible(find.text('Descargar comprobante'));
+      await tester.tap(find.text('Descargar comprobante'));
+      await tester.pumpAndSettle();
+      expect(llamadas.last.method, 'guardarPdf');
+      expect(
+        (llamadas.last.arguments as Map)['nombre'],
+        'Comprobante-9001.pdf',
+      );
+      expect((llamadas.last.arguments as Map)['bytes'], [37, 80, 68, 70, 45]);
+      await tester.ensureVisible(find.text('Pagar por PSE (navegador)'));
+      final barra = tester.widget<NavigationBar>(find.byType(NavigationBar));
+      expect(
+        (barra.destinations.last as NavigationDestination).label,
+        'Perfil',
+      );
+      await tester.tap(find.text('Pagar por PSE (navegador)'));
+      await tester.pumpAndSettle();
+      expect(llamadas.last.method, 'abrirPse');
+      await tester.tap(find.text('Ver PDF'));
+      await tester.pumpAndSettle();
+      expect(find.text('Comprobante 9001'), findsOneWidget);
+      expect(llamadas.last.method, 'renderizarPdf');
+      await tester.tap(find.text('Descargar PDF original'));
+      await tester.pumpAndSettle();
+      expect(llamadas.last.method, 'guardarPdf');
+      expect(
+        (llamadas.last.arguments as Map)['nombre'],
+        'Comprobante-9001.pdf',
+      );
+      expect((llamadas.last.arguments as Map)['bytes'], [37, 80, 68, 70, 45]);
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Notas'));
+      await tester.pumpAndSettle();
+      expect(find.text('SEGURIDAD DE SOFTWARE'), findsOneWidget);
     });
 
     testWidgets('deslizar hacia abajo actualiza las notas', (tester) async {

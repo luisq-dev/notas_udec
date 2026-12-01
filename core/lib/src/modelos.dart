@@ -140,3 +140,55 @@ class ResultadoNotas {
     'total_asignaturas': asignaturas.length,
   };
 }
+
+class NotaHistorica {
+  const NotaHistorica({
+    required this.codigo,
+    required this.materia,
+    required this.nota,
+  });
+
+  final String codigo;
+  final String materia;
+  final String nota;
+}
+
+class Comprobante {
+  const Comprobante({
+    required this.numero,
+    required this.tipo,
+    required this.periodo,
+    required this.descripcion,
+    required this.valorOrdinario,
+    required this.fechaOrdinaria,
+    required this.valorExtraordinario,
+    required this.fechaExtraordinaria,
+    this.enlacePse,
+  });
+
+  final String numero;
+  final String tipo;
+  final String periodo;
+  final String descripcion;
+  final String valorOrdinario;
+  final String fechaOrdinaria;
+  final String valorExtraordinario;
+  final String fechaExtraordinaria;
+  final Uri? enlacePse;
+}
+
+class MateriaPensum {
+  const MateriaPensum({
+    required this.codigo,
+    required this.nombre,
+    required this.modulo,
+    required this.creditos,
+    required this.estado,
+  });
+
+  final String codigo;
+  final String nombre;
+  final int modulo;
+  final int creditos;
+  final String estado;
+}

@@ -6,7 +6,7 @@ import 'package:flutter/services.dart';
 import 'actualizaciones.dart';
 import 'controlador.dart';
 import 'pantalla_login.dart';
-import 'pantalla_notas.dart';
+import 'pantallas_academicas.dart';
 import 'tema.dart';
 
 class NotasApp extends StatelessWidget {
@@ -22,8 +22,11 @@ class NotasApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
     valueListenable: controlador.modoActual,
-    builder: (context, modo, _) {
-      final oscuro = modo.esOscuro;
+    builder: (context, preferencia, _) {
+      final modo = preferencia.resolver(
+        MediaQuery.platformBrightnessOf(context),
+      );
+      final oscuro = modo.brillo == Brightness.dark;
       return MaterialApp(
         title: 'Notas UdeC',
         debugShowCheckedModeBanner: false,
@@ -79,7 +82,7 @@ class _RaizState extends State<_Raiz> {
       children: [
         PantallaLogin(controlador: widget.controlador),
         if (widget.controlador.pantalla == Pantalla.notas)
-          PantallaNotas(controlador: widget.controlador)
+          AreaEstudiante(controlador: widget.controlador)
         else
           const SizedBox.shrink(),
       ],

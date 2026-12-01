@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// Colores planos y de alto contraste del estilo brutalista.
+/// Colores de interfaz para cada modo.
 class Paleta {
   static const aprobado = Color(0xFF166534);
   static const sobreAprobado = Colors.white;
@@ -32,100 +32,125 @@ class Paleta {
   final Color sobreError;
 }
 
+const _paletaOscura = Paleta(
+  fondo: Color(0xFF202026),
+  superficie: Color(0xFF38383F),
+  superficie2: Color(0xFF292930),
+  texto: Color(0xFFFFFFFF),
+  tenue: Color(0xFFC4C4C4),
+  borde: Color(0xFF080808),
+  sombra: Color(0xFF080808),
+  acento: Color(0xFFFFD329),
+  sobreAcento: Color(0xFF000000),
+  error: Color(0xFFFF8585),
+  sobreError: Color(0xFF000000),
+);
+
+const _paletaMinimalOscura = Paleta(
+  fondo: Color(0xFF161616),
+  superficie: Color(0xFF202020),
+  superficie2: Color(0xFF2C2C2C),
+  texto: Color(0xFFF9F9F9),
+  tenue: Color(0xFFC0C0C0),
+  borde: Color(0xFF777777),
+  sombra: Colors.transparent,
+  acento: Color(0xFFF5F5F5),
+  sobreAcento: Color(0xFF191919),
+  error: Color(0xFFD5D5D5),
+  sobreError: Color(0xFF191919),
+);
+
+enum Apariencia { claro, oscuro, adaptativo }
+
 enum ModoTema {
-  oscuro(
-    Paleta(
-      fondo: Color(0xFF000000),
-      superficie: Color(0xFF141414),
-      superficie2: Color(0xFF2A2A2A),
-      texto: Color(0xFFFFFFFF),
-      tenue: Color(0xFFC4C4C4),
-      borde: Color(0xFFFFFFFF),
-      sombra: Color(0xFFFFE600),
-      acento: Color(0xFFFFE600),
-      sobreAcento: Color(0xFF000000),
-      error: Color(0xFFFF5A5A),
-      sobreError: Color(0xFF000000),
-    ),
-    Brightness.dark,
-  ),
+  oscuro(_paletaOscura, Brightness.dark),
   claro(
     Paleta(
-      fondo: Color(0xFFF2EFE6),
+      fondo: Color(0xFFFAF7F1),
       superficie: Color(0xFFFFFFFF),
-      superficie2: Color(0xFFE6E2D6),
+      superficie2: Color(0xFFF2EEE8),
       texto: Color(0xFF000000),
       tenue: Color(0xFF454545),
       borde: Color(0xFF000000),
       sombra: Color(0xFF000000),
-      acento: Color(0xFFFFE600),
+      acento: Color(0xFFFFD329),
       sobreAcento: Color(0xFF000000),
       error: Color(0xFFC40018),
       sobreError: Color(0xFFFFFFFF),
     ),
     Brightness.light,
   ),
-  minimalOscuro(
-    Paleta(
-      fondo: Color(0xFF111827),
-      superficie: Color(0xFF1F2937),
-      superficie2: Color(0xFF283548),
-      texto: Color(0xFFF9FAFB),
-      tenue: Color(0xFFCBD5E1),
-      borde: Color(0xFF475569),
-      sombra: Colors.transparent,
-      acento: Color(0xFFBFDBFE),
-      sobreAcento: Color(0xFF172554),
-      error: Color(0xFFFFB4AB),
-      sobreError: Color(0xFF5F1414),
-    ),
-    Brightness.dark,
-  ),
+  minimalOscuro(_paletaMinimalOscura, Brightness.dark),
   minimalClaro(
     Paleta(
-      fondo: Color(0xFFF6F8FC),
+      fondo: Color(0xFFFAFAFA),
       superficie: Colors.white,
-      superficie2: Color(0xFFEDF2F9),
-      texto: Color(0xFF172033),
-      tenue: Color(0xFF475569),
-      borde: Color(0xFFD7E0ED),
+      superficie2: Color(0xFFF1F1F1),
+      texto: Color(0xFF191919),
+      tenue: Color(0xFF595959),
+      borde: Color(0xFF888888),
       sombra: Colors.transparent,
-      acento: Color(0xFF1E40AF),
+      acento: Color(0xFF202020),
       sobreAcento: Colors.white,
-      error: Color(0xFFB42318),
+      error: Color(0xFF3D3D3D),
       sobreError: Colors.white,
     ),
     Brightness.light,
-  );
+  ),
+  adaptativo(_paletaOscura, Brightness.dark, sigueSistema: true),
+  minimalAdaptativo(_paletaMinimalOscura, Brightness.dark, sigueSistema: true);
 
-  const ModoTema(this.paleta, this.brillo);
+  const ModoTema(this.paleta, this.brillo, {this.sigueSistema = false});
 
   final Paleta paleta;
   final Brightness brillo;
+  final bool sigueSistema;
 
-  bool get esMinimalista => this == minimalClaro || this == minimalOscuro;
-  bool get esOscuro => brillo == Brightness.dark;
+  bool get esMinimalista =>
+      this == minimalClaro ||
+      this == minimalOscuro ||
+      this == minimalAdaptativo;
 
-  ModoTema get otro => switch (this) {
-    oscuro => claro,
-    claro => oscuro,
-    minimalOscuro => minimalClaro,
-    minimalClaro => minimalOscuro,
-  };
+  Apariencia get apariencia => sigueSistema
+      ? Apariencia.adaptativo
+      : brillo == Brightness.dark
+      ? Apariencia.oscuro
+      : Apariencia.claro;
 
-  ModoTema conEstilo(bool minimalista) => switch ((minimalista, esOscuro)) {
-    (true, true) => minimalOscuro,
-    (true, false) => minimalClaro,
-    (false, true) => oscuro,
-    (false, false) => claro,
-  };
+  ModoTema conEstilo(bool minimalista) => _combinar(minimalista, apariencia);
+
+  ModoTema conApariencia(Apariencia apariencia) =>
+      _combinar(esMinimalista, apariencia);
+
+  ModoTema resolver(Brightness brilloSistema) => sigueSistema
+      ? conApariencia(
+          brilloSistema == Brightness.dark
+              ? Apariencia.oscuro
+              : Apariencia.claro,
+        )
+      : this;
+
+  static ModoTema _combinar(bool minimalista, Apariencia apariencia) =>
+      switch ((minimalista, apariencia)) {
+        (false, Apariencia.claro) => claro,
+        (false, Apariencia.oscuro) => oscuro,
+        (false, Apariencia.adaptativo) => adaptativo,
+        (true, Apariencia.claro) => minimalClaro,
+        (true, Apariencia.oscuro) => minimalOscuro,
+        (true, Apariencia.adaptativo) => minimalAdaptativo,
+      };
 
   static ModoTema desdeNombre(String? nombre) =>
       values.where((modo) => modo.name == nombre).firstOrNull ?? oscuro;
 }
 
-const fuenteMono = 'RobotoMono';
 const fuenteNegrita = 'RobotoBold';
+const coloresMateria = [
+  Color(0xFFB9E63D),
+  Color(0xFFC7B5FF),
+  Color(0xFFFF87AB),
+  Color(0xFFFFDE78),
+];
 
 /// Los temas se crean una sola vez: `ThemeData` es costoso de construir.
 final Map<ModoTema, ThemeData> _temas = {
@@ -139,7 +164,6 @@ ThemeData _crearTema(ModoTema modo) {
   return ThemeData(
     brightness: modo.brillo,
     scaffoldBackgroundColor: paleta.fondo,
-    fontFamily: modo.esMinimalista ? null : fuenteMono,
     useMaterial3: false,
     splashFactory: NoSplash.splashFactory,
     highlightColor: Colors.transparent,

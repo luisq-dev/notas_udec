@@ -2,7 +2,11 @@ import 'package:flutter/material.dart';
 
 import 'tema.dart';
 
-/// Bloque con borde grueso y sombra dura, sin esquinas redondeadas.
+const radioBrutalista = 10.0;
+const radioMinimalista = 16.0;
+const radioCapsula = BorderRadius.all(Radius.circular(999));
+
+/// Bloque con borde grueso y sombra dura.
 class Caja extends StatelessWidget {
   const Caja({
     super.key,
@@ -11,6 +15,7 @@ class Caja extends StatelessWidget {
     this.grosor = 3,
     this.sombra = 6,
     this.relleno = EdgeInsets.zero,
+    this.radio,
   });
 
   final Widget child;
@@ -18,6 +23,7 @@ class Caja extends StatelessWidget {
   final double grosor;
   final double sombra;
   final EdgeInsets relleno;
+  final BorderRadius? radio;
 
   @override
   Widget build(BuildContext context) {
@@ -28,7 +34,11 @@ class Caja extends StatelessWidget {
       padding: relleno,
       decoration: BoxDecoration(
         color: fondo ?? paleta.superficie,
-        borderRadius: minimalista ? BorderRadius.circular(12) : null,
+        borderRadius:
+            radio ??
+            BorderRadius.circular(
+              minimalista ? radioMinimalista : radioBrutalista,
+            ),
         border: grosor > 0
             ? Border.all(color: paleta.borde, width: minimalista ? 1 : grosor)
             : null,
@@ -110,7 +120,8 @@ class _BotonState extends State<Boton> {
 
   @override
   Widget build(BuildContext context) {
-    final paleta = TemaBrutal.de(context);
+    final modo = TemaBrutal.modoDe(context);
+    final paleta = modo.paleta;
     final fondoBase = widget.resaltado ? paleta.acento : paleta.superficie;
     final textoBase = widget.resaltado ? paleta.sobreAcento : paleta.texto;
     return Semantics(
@@ -129,6 +140,7 @@ class _BotonState extends State<Boton> {
             width: widget.ancho,
             child: Caja(
               fondo: _pulsado ? textoBase : fondoBase,
+              radio: modo.esMinimalista ? radioCapsula : null,
               grosor: widget.grosor,
               sombra: _pulsado ? 0 : widget.sombra,
               child: Center(
@@ -230,10 +242,11 @@ class Campo extends StatelessWidget {
   Widget build(BuildContext context) {
     final modo = TemaBrutal.modoDe(context);
     final paleta = modo.paleta;
+    final radio = BorderRadius.circular(
+      modo.esMinimalista ? radioMinimalista : radioBrutalista,
+    );
     OutlineInputBorder borde(double ancho) => OutlineInputBorder(
-      borderRadius: modo.esMinimalista
-          ? BorderRadius.circular(12)
-          : BorderRadius.zero,
+      borderRadius: radio,
       borderSide: modo.esMinimalista
           ? BorderSide(
               color: ancho == 5 ? paleta.acento : paleta.borde,
@@ -241,7 +254,7 @@ class Campo extends StatelessWidget {
             )
           : BorderSide(color: paleta.borde, width: ancho),
     );
-    return TextField(
+    final campo = TextField(
       controller: controlador,
       obscureText: oculto,
       // Solo lectura y no desactivado: si el campo perdiera el foco al enviar,
@@ -271,6 +284,17 @@ class Campo extends StatelessWidget {
         disabledBorder: borde(3),
         focusedBorder: borde(5),
       ),
+    );
+    if (modo.esMinimalista) return campo;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: paleta.superficie,
+        borderRadius: radio,
+        boxShadow: [
+          BoxShadow(color: paleta.sombra, offset: const Offset(4, 4)),
+        ],
+      ),
+      child: campo,
     );
   }
 }

@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:notas_core/notas_core.dart';
 import 'package:test/test.dart';
@@ -47,6 +49,7 @@ RespuestaHttp Function() _ok(
   String url = _base,
   List<String> cookies = const [],
   String? ubicacion,
+  Uint8List? bytes,
 }) =>
     () => RespuestaHttp(
       estado: estado,
@@ -54,6 +57,7 @@ RespuestaHttp Function() _ok(
       cuerpo: cuerpo,
       setCookies: cookies,
       ubicacion: ubicacion,
+      bytes: bytes,
     );
 
 /// Estructura del login real: los avisos siempre están, pero ocultos.
@@ -78,6 +82,190 @@ void main() {
     final transporte = _TransporteFalso(respuestas);
     return (ClienteSmaix(baseUrl: _base, transporte: transporte), transporte);
   }
+
+  test('lee los periodos y las notas históricas del estudiante', () async {
+    const hoja = '${_base}servlet/Adm/CurriculumVitae';
+    const periodos = '$hoja?accion=schAgnPrdGral&codprs=123&nropgm=456';
+    final (cliente, transporte) = crear({
+      hoja: [
+        _ok('<script>get().src="$periodos";</script>', url: hoja),
+        _ok(
+          '<table><tr><td>Periodo 2025-2</td></tr>'
+          '<tr><td>Codigo</td><td>Asignatura</td><td>Definitiva</td></tr>'
+          '<tr><td>MAT101</td><td>Álgebra</td><td>4,2</td></tr></table>',
+          url: hoja,
+        ),
+      ],
+      periodos: [
+        _ok(
+          '<input type="checkbox" value="2025-2">'
+          '<input type="checkbox" value="2025-1">'
+          '<script>if (resp.indexOf("Error:") >= 0) alert(resp);</script>',
+          url: periodos,
+        ),
+      ],
+    });
+    expect(await cliente.fetchPeriodosHistoricos('123'), ['2025-2', '2025-1']);
+    final resultado = await cliente.fetchHistorico('123', '2025-2');
+    expect(resultado.single.materia, 'Álgebra');
+    expect(resultado.single.nota, '4,2');
+    expect(transporte.llamadas.last.metodo, 'POST');
+    expect(Uri.splitQueryString(transporte.llamadas.last.cuerpo!), {
+      'accion': 'schHistGral',
+      'agnPrd': '2025-2',
+      'codprs': '123',
+    });
+  });
+
+  test('conserva las sesiones por ruta al descargar el PDF del horario', () async {
+    const entrada =
+        '${_base}servlet/Adm/SystemManagerRedirect?event=REDIR&sma=X20&mnu=0000000848';
+    const puente =
+        'https://portal.test/Smaix23/vista/sistemas/login/formLoginRedirect.jsp';
+    const transferir =
+        'https://portal.test/Smaix23/servlet/Adm/LoginRedirect?event=REDIR&ide=abc&psw=xyz';
+    const modulo = 'https://portal.test/Smaix23/reportes';
+    const rutaPdf = '/Smaix23/utility/reports/horario.pdf';
+    const pdf = 'https://portal.test$rutaPdf';
+    final reporte =
+        Uri.parse(
+              'https://portal.test/Smaix23/servlet/Adm/SystemConditionBuilder',
+            )
+            .replace(
+              queryParameters: {
+                'state': 'VEWRPT',
+                'idesvk': 'SCH011',
+                'titrps': '',
+                'txtxml': '<strprd>!2026-2!</strprd>',
+              },
+            )
+            .toString();
+    final bytes = Uint8List.fromList('%PDF-1.7'.codeUnits);
+    final (cliente, transporte) = crear({
+      entrada: [
+        _ok(
+          '',
+          estado: 302,
+          url: entrada,
+          ubicacion: puente,
+          cookies: ['JSESSIONID=doce; Path=/Smaix12'],
+        ),
+      ],
+      puente: [
+        _ok(
+          '<input id="ide" value="abc"><input id="psw" value="xyz">',
+          url: puente,
+          cookies: ['JSESSIONID=veintitres; Path=/Smaix23'],
+        ),
+      ],
+      transferir: [
+        _ok(jsonEncode({'url': modulo}), url: transferir),
+      ],
+      modulo: [_ok('', url: modulo)],
+      reporte: [
+        _ok(
+          '<iframe src="about:blank"></iframe><a href="$rutaPdf"></a>',
+          url: reporte,
+        ),
+      ],
+      pdf: [_ok('', url: pdf, bytes: bytes)],
+      urlNotas: [_ok(notas, url: urlNotas)],
+    });
+    expect(await cliente.fetchHorario('2026-2'), bytes);
+    expect(
+      transporte.llamadas.last.cabeceras['Cookie'],
+      'JSESSIONID=veintitres',
+    );
+    await cliente.fetchNotas();
+    expect(transporte.llamadas.last.cabeceras['Cookie'], 'JSESSIONID=doce');
+  });
+
+  test('lee todos los comprobantes y abre su PDF dentro de la sesión', () async {
+    const endpoint = '${_base}servlet/Adm/BillPrint';
+    const pagina =
+        '${_base}vista/Financiera/Cartera/formListBills.jsp?stdkmp=Generado..&&title_=Datos%20Personales';
+    const rutaPdf = '/Smaix12/utility/reports/Ireport/pdf/comprobante.pdf';
+    const urlPdf = 'https://portal.test$rutaPdf';
+    final tabla = jsonEncode({
+      'tableChasis': {
+        'listData': [
+          for (var indice = 1; indice <= 25; indice++)
+            {
+              'nrokmp': indice,
+              'flag_pse': indice == 25 ? 1 : 0,
+              'nroprs': '00123',
+              'codtrc': '456',
+              'nomkmp': 'Matrícula',
+              'nroprd': '2026-2',
+              'nomevn': 'Derechos académicos',
+              'vlrkmp': 100000,
+              'dtbkmp': '2026-08-01',
+              'vlckmp': 110000,
+              'dtckmp': '2026-08-08',
+            },
+        ],
+      },
+    });
+    final bytes = Uint8List.fromList('%PDF-1.7'.codeUnits);
+    final (cliente, transporte) = crear({
+      endpoint: [
+        _ok(
+          jsonEncode({
+            'exito': 'OK',
+            'html': "<script>var datasZXCjqKmp='$tabla';</script>",
+          }),
+          url: endpoint,
+        ),
+        _ok(jsonEncode({'exito': 'EXITO', 'pdf': rutaPdf}), url: endpoint),
+      ],
+      pagina: [_ok('', url: pagina)],
+      urlPdf: [_ok('', url: urlPdf, bytes: bytes)],
+    });
+    final comprobantes = await cliente.fetchComprobantes('123');
+    expect(comprobantes, hasLength(25));
+    expect(comprobantes.last.numero, '25');
+    expect(comprobantes.first.enlacePse, isNull);
+    final enlace = comprobantes.last.enlacePse!;
+    expect(enlace.path, '/Smaix20/vista/formPayZonaPagoPSE.jsp');
+    expect(
+      String.fromCharCodes(
+        base64Decode(enlace.queryParameters['uuid']!).map((x) => x - 32),
+      ),
+      '{"nrokmp":"25","nroprs":"00123","codbas":"456"}',
+    );
+    expect(comprobantes.last.valorExtraordinario, '110000');
+    expect(await cliente.fetchComprobante('25'), bytes);
+    expect(Uri.splitQueryString(transporte.llamadas.first.cuerpo!), {
+      'events': 'LSTKMP',
+      'codtrc': '123',
+    });
+    expect(Uri.splitQueryString(transporte.llamadas[2].cuerpo!), {
+      'events': 'PRNTJR',
+      'nrokmp': '25',
+    });
+  });
+
+  test('lee del SVG el nombre completo, módulo, créditos y estado', () async {
+    const url =
+        '${_base}servlet/Adm/SyllabusStudentView?codbas=123&accion=VIEW';
+    final (cliente, _) = crear({
+      url: [
+        _ok(
+          '<svg><g><rect mouseovertext="CÁLCULO DIFERENCIAL,'
+          'Código: [MAT202] - Créditos: [3],Reforma: [1701] - Módulo: [02],'
+          'Nota aprobatoria: [3.0] - Obtenida: [4.2],'
+          'Calificable: [Sí] - Estado: [Cursada]"></rect></g></svg>',
+          url: url,
+        ),
+      ],
+    });
+    final materia = (await cliente.fetchPensum('123')).single;
+    expect(materia.nombre, 'CÁLCULO DIFERENCIAL');
+    expect(materia.codigo, 'MAT202');
+    expect(materia.modulo, 2);
+    expect(materia.creditos, 3);
+    expect(materia.estado, 'Cursada');
+  });
 
   group('login', () {
     test('envía los campos del formulario en orden', () async {

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import 'componentes.dart';
 import 'controlador.dart';
+import 'pantalla_configuracion.dart';
 import 'tema.dart';
 
 Color colorAviso(Paleta paleta, TipoAviso tipo) => switch (tipo) {
@@ -10,31 +11,6 @@ Color colorAviso(Paleta paleta, TipoAviso tipo) => switch (tipo) {
   TipoAviso.error => paleta.error,
   TipoAviso.acento => paleta.acento,
 };
-
-class BotonTema extends StatelessWidget {
-  const BotonTema({
-    super.key,
-    required this.controlador,
-    this.ancho = 84,
-    this.alto = 36,
-    this.sombra = 3,
-  });
-
-  final Controlador controlador;
-  final double ancho;
-  final double alto;
-  final double sombra;
-
-  @override
-  Widget build(BuildContext context) => Boton(
-    texto: controlador.modo.esOscuro ? 'CLARO' : 'OSCURO',
-    alPulsar: controlador.cambiarTema,
-    tamano: 11,
-    ancho: ancho,
-    alto: alto,
-    sombra: sombra,
-  );
-}
 
 class PantallaLogin extends StatefulWidget {
   const PantallaLogin({super.key, required this.controlador});
@@ -90,8 +66,17 @@ class _PantallaLoginState extends State<PantallaLogin> {
 
   @override
   Widget build(BuildContext context) {
-    final paleta = TemaBrutal.de(context);
+    final modo = TemaBrutal.modoDe(context);
+    final paleta = modo.paleta;
     final aviso = _c.avisoLogin;
+    final subtitulo = Padding(
+      padding: const EdgeInsets.symmetric(vertical: 7),
+      child: Negrita(
+        'CALIFICACIONES DEL PORTAL SMAIX',
+        color: paleta.sobreAcento,
+        alineacion: TextAlign.center,
+      ),
+    );
     // Mientras entra con lo guardado no se muestra un formulario vacío.
     if (_c.entrandoSolo) {
       return Scaffold(
@@ -110,22 +95,30 @@ class _PantallaLoginState extends State<PantallaLogin> {
               children: [
                 Align(
                   alignment: Alignment.centerRight,
-                  child: BotonTema(controlador: _c),
+                  child: BotonConfiguracion(controlador: _c),
                 ),
                 const SizedBox(height: 12),
-                const Negrita('NOTAS\nUDEC', tamano: 62, alturaLinea: 1),
-                const SizedBox(height: 10),
-                ColoredBox(
-                  color: paleta.acento,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 7),
-                    child: Negrita(
-                      'CALIFICACIONES DEL PORTAL SMAIX',
-                      color: paleta.sobreAcento,
-                      alineacion: TextAlign.center,
+                if (modo.esMinimalista) ...[
+                  Center(
+                    child: Caja(
+                      fondo: paleta.acento,
+                      radio: radioCapsula,
+                      grosor: 0,
+                      relleno: const EdgeInsets.symmetric(horizontal: 16),
+                      child: subtitulo,
                     ),
                   ),
-                ),
+                  const SizedBox(height: 14),
+                  const Negrita(
+                    'Notas UDEC',
+                    tamano: 36,
+                    alineacion: TextAlign.center,
+                  ),
+                ] else ...[
+                  const Negrita('NOTAS\nUDEC', tamano: 62, alturaLinea: 1),
+                  const SizedBox(height: 10),
+                  Caja(fondo: paleta.acento, sombra: 4, child: subtitulo),
+                ],
                 const SizedBox(height: 26),
                 const Negrita('CÓDIGO DE ESTUDIANTE'),
                 const SizedBox(height: 8),

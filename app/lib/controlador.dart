@@ -32,17 +32,36 @@ class Aviso {
 
 /// Estado de la app, independiente de los widgets.
 class Controlador extends ChangeNotifier {
-  Controlador({
-    required this._almacen,
+  factory Controlador({
+    required Almacen almacen,
     Consultar? consultar,
-    this._analizar = analizarEnSegundoPlano,
-    this._ahora = DateTime.now,
-  }) : _consultar = consultar ?? SesionPortal().consultar;
+    Analizar analizar = analizarEnSegundoPlano,
+    DateTime Function() ahora = DateTime.now,
+    SesionPortal? portal,
+  }) {
+    final sesion = portal ?? SesionPortal();
+    return Controlador._(
+      almacen: almacen,
+      consultar: consultar ?? sesion.consultar,
+      analizar: analizar,
+      ahora: ahora,
+      portal: sesion,
+    );
+  }
+
+  Controlador._({
+    required this._almacen,
+    required this._consultar,
+    required this._analizar,
+    required this._ahora,
+    required this._portal,
+  });
 
   final Almacen _almacen;
   final Consultar _consultar;
   final Analizar _analizar;
   final DateTime Function() _ahora;
+  final SesionPortal _portal;
 
   /// Separado del resto del estado: solo cambiar el tema reconstruye la app.
   final ValueNotifier<ModoTema> modoActual = ValueNotifier(ModoTema.oscuro);
@@ -65,6 +84,23 @@ class Controlador extends ChangeNotifier {
   Timer? _temporizadorAviso;
 
   ModoTema get modo => modoActual.value;
+
+  Future<List<String>> periodosHistoricos() =>
+      _portal.periodosHistoricos(_usuario, _password);
+
+  Future<List<NotaHistorica>> historico(String periodo) =>
+      _portal.historico(_usuario, _password, periodo);
+
+  Future<Uint8List> horario(String periodo) =>
+      _portal.horario(_usuario, _password, periodo);
+
+  Future<List<Comprobante>> comprobantes() =>
+      _portal.comprobantes(_usuario, _password);
+
+  Future<Uint8List> comprobante(String numero) =>
+      _portal.comprobante(_usuario, _password, numero);
+
+  Future<List<MateriaPensum>> pensum() => _portal.pensum(_usuario, _password);
 
   /// Lee lo guardado. Se hace antes del primer cuadro para no mostrar un
   /// formulario vacío ni el tema equivocado.
@@ -98,7 +134,8 @@ class Controlador extends ChangeNotifier {
     await entrarConGuardadas();
   }
 
-  Future<void> cambiarTema() => _guardarTema(modo.otro);
+  Future<void> cambiarTema(Apariencia apariencia) =>
+      _guardarTema(modo.conApariencia(apariencia));
 
   Future<void> cambiarEstilo(bool minimalista) =>
       _guardarTema(modo.conEstilo(minimalista));
@@ -158,6 +195,7 @@ class Controlador extends ChangeNotifier {
     // Invalida la consulta en curso: si responde después, se ignora y no vuelve
     // a mostrar las notas tras salir.
     _consultaVigente++;
+    _portal.cerrar();
     _temporizadorAviso?.cancel();
     cargando = false;
     _password = '';
@@ -253,6 +291,7 @@ class Controlador extends ChangeNotifier {
 
   @override
   void dispose() {
+    _portal.cerrar();
     _temporizadorAviso?.cancel();
     modoActual.dispose();
     super.dispose();

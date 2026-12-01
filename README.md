@@ -27,7 +27,17 @@ La app muestra la cabecera del estudiante y una tarjeta por materia y grupo con
 los cortes 1P–4P, la nota requerida en el cuarto corte para aprobar y la
 definitiva acumulada. Los tres primeros cortes pesan 20 % cada uno y el cuarto
 pesa 40 %. Desliza la lista hacia abajo para actualizar. Desde el engranaje
-puedes elegir el estilo Brutalista o Minimalista.
+puedes abrir Configuración, elegir el estilo Brutalista o Minimalista,
+cambiar entre apariencia clara, oscura o adaptativa y cerrar sesión.
+La apariencia adaptativa sigue el tema del sistema.
+
+La barra inferior da acceso a las notas del periodo, el horario, el histórico,
+los comprobantes y el perfil. El perfil incluye el pénsum por semestre con
+materias, créditos y estados. La app muestra el PDF del horario del periodo
+actual y los PDF de los comprobantes generados. En ambos casos puedes guardar
+el PDF original. Cuando el SMA habilita PSE para un comprobante, la app abre el
+pago en el navegador. En Histórico puedes elegir un semestre para consultar sus
+notas.
 
 ### Requisitos
 
@@ -66,19 +76,24 @@ El workflow **Compilar APK** genera un APK de depuración para pruebas.
 
 ### Actualizar desde la app
 
-Al iniciar una compilación de producción, la app consulta la última Release
-pública en GitHub. Para distribuir una nueva versión, sube tanto
-`versionName` como `versionCode` en `app/pubspec.yaml` y publica el APK
-firmado como `Notas-UdeC-X.Y.Z.apk` bajo la etiqueta `vX.Y.Z`. La app
-verifica el SHA-256 publicado antes de abrir el instalador de Android.
-Android puede pedir autorización para instalar. Si la versión instalada se
-firmó con otra clave, la migración exige reinstalar la app.
+Al abrir la app de producción, se consulta la última Release pública de GitHub.
+Si hay una versión compatible más reciente, aparece el aviso
+**Actualización disponible** dentro de la app.
+
+Para publicar una actualización, incrementa la versión y el número de
+compilación en `app/pubspec.yaml`. Firma el APK con la misma clave que usaste
+para la versión anterior, adjúntalo a la Release como
+`Notas-UdeC-X.Y.Z.apk` y publica la etiqueta `vX.Y.Z` como la última versión
+estable. La app verifica el SHA-256 que GitHub incluye en los metadatos del
+archivo antes de abrir el instalador de Android. Android puede pedir
+autorización para instalar.
 
 ### Qué guarda
 
 - Con **Recordar código y contraseña** marcado (por defecto), los guarda tras un
   acceso correcto y la app entra sola al abrirse, sin mostrar el formulario.
-- El botón atrás cierra la app sin perder la sesión guardada. **Salir** vuelve al
+- El botón atrás cierra la app sin perder la sesión guardada. **Cerrar sesión**,
+  en Configuración, vuelve al
   formulario; para cambiar de cuenta, desmarca además la casilla.
 - **La contraseña queda cifrada** en el almacén seguro de Android
   (`flutter_secure_storage`). El código y el tema van en las preferencias.

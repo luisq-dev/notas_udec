@@ -1,22 +1,46 @@
 package org.scriptnotas.notas_udec
 
 import android.content.Intent
+import android.content.ContentValues
+import android.app.Activity
 import android.content.pm.PackageInfo
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.Matrix
+import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
+import android.os.ParcelFileDescriptor
 import android.provider.Settings
+import android.provider.MediaStore
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
+import java.io.ByteArrayOutputStream
 import java.net.URL
 import java.security.MessageDigest
 import javax.net.ssl.HttpsURLConnection
 
 class MainActivity : FlutterActivity() {
+    private var guardadoPendiente: Pair<ByteArray, MethodChannel.Result>? = null
+    private val solicitudGuardarPdf = 4672
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "org.scriptnotas.notas_udec/portal",
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "renderizarPdf" -> renderizarPdf(call.arguments as? ByteArray, result)
+                "guardarPdf" -> guardarPdf(call.argument("nombre"), call.argument("bytes"), result)
+                "abrirPse" -> abrirPse(call.arguments as? String, result)
+                else -> result.notImplemented()
+            }
+        }
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             "org.scriptnotas.notas_udec/actualizaciones",
@@ -27,6 +51,155 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+    }
+
+    private fun abrirPse(enlace: String?, result: MethodChannel.Result) {
+        val uri = enlace?.let(Uri::parse)
+        if (uri?.scheme != "https" || uri.host != "sma.unicartagena.edu.co" ||
+            uri.port != 8443 || uri.userInfo != null ||
+            uri.path != "/Smaix20/vista/formPayZonaPagoPSE.jsp" ||
+            uri.getQueryParameter("uuid").isNullOrEmpty()
+        ) {
+            result.error("enlace_pse", "El enlace de pago no es válido.", null)
+            return
+        }
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE))
+            result.success(null)
+        } catch (_: Exception) {
+            result.error("navegador", "No se pudo abrir el navegador.", null)
+        }
+    }
+
+    private fun guardarPdf(nombre: String?, pdf: ByteArray?, result: MethodChannel.Result) {
+        if (nombre.isNullOrBlank() || pdf == null || pdf.isEmpty() || guardadoPendiente != null) {
+            result.error("guardar_pdf", "No se pudo iniciar el guardado.", null)
+            return
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            guardarEnDescargas(nombre, pdf, result)
+            return
+        }
+        guardadoPendiente = pdf to result
+        try {
+            val selector = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "application/pdf"
+                putExtra(Intent.EXTRA_TITLE, nombre)
+            }
+            startActivityForResult(selector, solicitudGuardarPdf)
+        } catch (_: Exception) {
+            guardadoPendiente = null
+            result.error("guardar_pdf", "No se pudo abrir el selector de archivos.", null)
+        }
+    }
+
+    private fun guardarEnDescargas(nombre: String, pdf: ByteArray, result: MethodChannel.Result) {
+        Thread {
+            val escrito = runCatching {
+                val datos = ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, nombre)
+                    put(MediaStore.MediaColumns.MIME_TYPE, "application/pdf")
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                    put(MediaStore.MediaColumns.IS_PENDING, 1)
+                }
+                val destino = checkNotNull(contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, datos))
+                try {
+                    checkNotNull(contentResolver.openOutputStream(destino)).use { it.write(pdf) }
+                    datos.clear()
+                    datos.put(MediaStore.MediaColumns.IS_PENDING, 0)
+                    check(contentResolver.update(destino, datos, null, null) == 1)
+                } catch (error: Exception) {
+                    contentResolver.delete(destino, null, null)
+                    throw error
+                }
+            }
+            runOnUiThread {
+                escrito.fold(
+                    onSuccess = { result.success(true) },
+                    onFailure = { result.error("guardar_pdf", "No se pudo guardar el PDF en Descargas.", null) },
+                )
+            }
+        }.start()
+    }
+
+    @Deprecated("Usa el resultado del selector de documentos de Android.")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != solicitudGuardarPdf) return
+        val (pdf, respuesta) = guardadoPendiente ?: return
+        val destino = data?.data
+        if (resultCode != Activity.RESULT_OK || destino == null) {
+            guardadoPendiente = null
+            respuesta.success(false)
+            return
+        }
+        Thread {
+            val escrito = runCatching {
+                checkNotNull(contentResolver.openOutputStream(destino)).use { it.write(pdf) }
+            }
+            runOnUiThread {
+                guardadoPendiente = null
+                escrito.fold(
+                    onSuccess = { respuesta.success(true) },
+                    onFailure = { respuesta.error("guardar_pdf", "No se pudo guardar el PDF.", null) },
+                )
+            }
+        }.start()
+    }
+
+    private fun renderizarPdf(pdf: ByteArray?, result: MethodChannel.Result) {
+        if (pdf == null || pdf.size > 15 * 1024 * 1024) {
+            result.error("horario_invalido", "No se puede abrir el documento.", null)
+            return
+        }
+        Thread {
+            val paginas = runCatching {
+                val archivo = File.createTempFile("horario-", ".pdf", cacheDir)
+                try {
+                    archivo.writeBytes(pdf)
+                    val descriptor = ParcelFileDescriptor.open(archivo, ParcelFileDescriptor.MODE_READ_ONLY)
+                    val renderer = try {
+                        PdfRenderer(descriptor)
+                    } catch (error: Exception) {
+                        descriptor.close()
+                        throw error
+                    }
+                    renderer.use { visor ->
+                        check(visor.pageCount in 1..20)
+                        List(visor.pageCount) { numero ->
+                            visor.openPage(numero).use { pagina ->
+                                val escala = 1800f / maxOf(pagina.width, pagina.height)
+                                val bitmap = Bitmap.createBitmap(
+                                    (pagina.width * escala).toInt().coerceAtLeast(1),
+                                    (pagina.height * escala).toInt().coerceAtLeast(1),
+                                    Bitmap.Config.ARGB_8888,
+                                )
+                                try {
+                                    bitmap.eraseColor(Color.WHITE)
+                                    val transformacion = Matrix().apply { setScale(escala, escala) }
+                                    pagina.render(bitmap, null, transformacion, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                                    ByteArrayOutputStream().use { salida ->
+                                        bitmap.compress(Bitmap.CompressFormat.PNG, 100, salida)
+                                        salida.toByteArray()
+                                    }
+                                } finally {
+                                    bitmap.recycle()
+                                }
+                            }
+                        }
+                    }
+                } finally {
+                    archivo.delete()
+                }
+            }
+            runOnUiThread {
+                paginas.fold(
+                    onSuccess = { result.success(it) },
+                    onFailure = { result.error("horario_invalido", "No se pudo leer el horario.", null) },
+                )
+            }
+        }.start()
     }
 
     private fun instalar(url: String?, sha256: String?, result: MethodChannel.Result) {

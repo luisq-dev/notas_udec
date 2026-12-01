@@ -348,3 +348,64 @@ ResultadoNotas parsearNotas(String contenido, {bool deduplicar = true}) {
     filasLeidas: filas.length,
   );
 }
+
+List<NotaHistorica> parsearHistorico(String contenido) {
+  final resultado = <NotaHistorica>[];
+  var encabezado = false;
+  for (final fila in html.parse(contenido).querySelectorAll('tr')) {
+    final celdas = fila.children;
+    if (celdas.length != 3) continue;
+    final codigo = celdas[0].text.trim();
+    final materia = celdas[1].text.trim();
+    final nota = celdas[2].text.trim();
+    if (RegExp(r'^c[oó]digo$', caseSensitive: false).hasMatch(codigo)) {
+      encabezado = true;
+      continue;
+    }
+    if (encabezado &&
+        codigo.isNotEmpty &&
+        materia.isNotEmpty &&
+        RegExp(r'^\d+(?:[.,]\d+)?$').hasMatch(nota)) {
+      resultado.add(
+        NotaHistorica(codigo: codigo, materia: materia, nota: nota),
+      );
+    }
+  }
+  if (!encabezado && contenido.trim().isNotEmpty) {
+    throw const FormatoDesconocidoError(
+      'No se reconoció el histórico del SMA.',
+    );
+  }
+  return resultado;
+}
+
+List<MateriaPensum> parsearPensum(String contenido) {
+  final materias = <(int, String), MateriaPensum>{};
+  final formato = RegExp(
+    r'^(.+?),\s*Código:\s*\[([^\]]+)\]\s*-\s*Créditos:\s*\[(\d+)\],'
+    r'.*?Módulo:\s*\[(\d+)\].*?Estado:\s*\[([^\]]*)\]',
+    caseSensitive: false,
+    dotAll: true,
+  );
+  for (final elemento
+      in html.parse(contenido).querySelectorAll('svg [mouseovertext]')) {
+    final datos = formato.firstMatch(
+      elemento.attributes['mouseovertext']?.trim() ?? '',
+    );
+    if (datos == null) continue;
+    final materia = MateriaPensum(
+      codigo: datos[2]!,
+      nombre: datos[1]!.trim(),
+      modulo: int.parse(datos[4]!),
+      creditos: int.parse(datos[3]!),
+      estado: datos[5]!,
+    );
+    materias[(materia.modulo, materia.codigo)] = materia;
+  }
+  if (materias.isEmpty) {
+    throw const FormatoDesconocidoError(
+      'El SMA no devolvió las materias del pénsum.',
+    );
+  }
+  return materias.values.toList()..sort((a, b) => a.modulo.compareTo(b.modulo));
+}

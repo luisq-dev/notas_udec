@@ -9,8 +9,11 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:html/parser.dart' as html;
+
 import 'config.dart';
 import 'errores.dart';
+import 'modelos.dart';
 import 'parser.dart';
 
 const _userAgent =
@@ -24,6 +27,7 @@ class RespuestaHttp {
     required this.estado,
     required this.url,
     required this.cuerpo,
+    this.bytes,
     this.setCookies = const [],
     this.ubicacion,
   });
@@ -31,6 +35,7 @@ class RespuestaHttp {
   final int estado;
   final Uri url;
   final String cuerpo;
+  final Uint8List? bytes;
   final List<String> setCookies;
   final String? ubicacion;
 }
@@ -73,7 +78,14 @@ class TransporteIo implements Transporte {
       if (cuerpo != null) peticion.write(cuerpo);
       final respuesta = await peticion.close();
       final acumulado = BytesBuilder(copy: false);
-      await respuesta.forEach(acumulado.add);
+      await for (final bloque in respuesta) {
+        if (acumulado.length + bloque.length > 15 * 1024 * 1024) {
+          throw const ErrorRed(
+            'La respuesta del SMA supera el tamaño permitido.',
+          );
+        }
+        acumulado.add(bloque);
+      }
       final bytes = acumulado.takeBytes();
       final latin = respuesta.headers.contentType?.charset?.toLowerCase();
       return RespuestaHttp(
@@ -82,6 +94,7 @@ class TransporteIo implements Transporte {
         cuerpo: const {'iso-8859-1', 'latin1'}.contains(latin)
             ? latin1.decode(bytes)
             : utf8.decode(bytes, allowMalformed: true),
+        bytes: bytes,
         setCookies: respuesta.headers['set-cookie'] ?? const [],
         ubicacion: respuesta.headers.value('location'),
       );
@@ -108,9 +121,331 @@ class ClienteSmaix {
   final Duration tiempoMaximo;
   final Transporte _transporte;
   final Map<String, String> _cookies = {};
+  final Map<String, Map<String, String>> _cookiesPorRuta = {};
 
   Uri get urlNotas => baseUrl.resolve(rutaNotas);
   Uri get urlLogin => baseUrl.resolve(rutaLogin);
+
+  Uri get _urlHojaDeVida => baseUrl.resolve('servlet/Adm/CurriculumVitae');
+  Uri get _urlComprobantes => baseUrl.resolve('servlet/Adm/BillPrint');
+  Uri get _paginaComprobantes => baseUrl.resolve(
+    'vista/Financiera/Cartera/formListBills.jsp?stdkmp=Generado..&&title_=Datos%20Personales',
+  );
+  Uri get _menu => baseUrl.resolve('vista/mainMenu.jsp');
+
+  Future<List<MateriaPensum>> fetchPensum(String usuario) async {
+    final respuesta = await _peticion(
+      'GET',
+      baseUrl
+          .resolve('servlet/Adm/SyllabusStudentView')
+          .replace(queryParameters: {'codbas': usuario, 'accion': 'VIEW'}),
+      cabeceras: {'Referer': _urlHojaDeVida.toString()},
+    );
+    _validarConsultaAcademica(respuesta);
+    return parsearPensum(respuesta.cuerpo);
+  }
+
+  Future<Map<String, dynamic>> _consultaComprobantes(
+    Map<String, String> parametros,
+  ) async {
+    final respuesta = await _peticion(
+      'POST',
+      _urlComprobantes,
+      cabeceras: {
+        'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+        'X-Requested-With': 'XMLHttpRequest',
+        'Origin': baseUrl.origin,
+        'Referer': _paginaComprobantes.toString(),
+      },
+      cuerpo: Uri(queryParameters: parametros).query,
+    );
+    _validarConsultaAcademica(respuesta);
+    return _leerJsonAcademico(respuesta.cuerpo);
+  }
+
+  Future<List<Comprobante>> fetchComprobantes(String usuario) async {
+    final datos = await _consultaComprobantes({
+      'events': 'LSTKMP',
+      'codtrc': usuario,
+    });
+    if (datos case {'exito': 'OK', 'html': final String fragmento}) {
+      final tabla = RegExp(
+        r"var\s+datasZXCjqKmp\s*=\s*'([\s\S]*?)';",
+      ).firstMatch(fragmento)?.group(1);
+      if (tabla != null) {
+        try {
+          final estructura = jsonDecode(tabla.replaceAll(r"\'", "'"));
+          if (estructura case {'tableChasis': {'listData': final List filas}}) {
+            return [
+              for (final fila in filas)
+                if (fila case {'nrokmp': final Object numero})
+                  Comprobante(
+                    numero: numero.toString(),
+                    tipo: fila['nomkmp']?.toString() ?? '',
+                    periodo: fila['nroprd']?.toString() ?? '',
+                    descripcion: fila['nomevn']?.toString() ?? '',
+                    valorOrdinario: fila['vlrkmp']?.toString() ?? '',
+                    fechaOrdinaria: fila['dtbkmp']?.toString() ?? '',
+                    valorExtraordinario: fila['vlckmp']?.toString() ?? '',
+                    fechaExtraordinaria: fila['dtckmp']?.toString() ?? '',
+                    enlacePse: _enlacePse(fila, numero.toString()),
+                  ),
+            ];
+          }
+        } on FormatException {
+          // El portal cambió el formato de la tabla.
+        }
+      }
+    }
+    throw const FormatoDesconocidoError(
+      'El SMA no devolvió el listado de comprobantes.',
+    );
+  }
+
+  Future<Uint8List> fetchComprobante(String numero) async {
+    final pagina = await _peticion(
+      'GET',
+      _paginaComprobantes,
+      cabeceras: {'Referer': _menu.toString()},
+    );
+    _validarConsultaAcademica(pagina);
+    final datos = await _consultaComprobantes({
+      'events': 'PRNTJR',
+      'nrokmp': numero,
+    });
+    if (datos case {'exito': 'EXITO', 'pdf': final String ruta}) {
+      return _descargarPdf(_urlComprobantes.resolve(ruta), referer: pagina.url);
+    }
+    throw const ErrorRed('El SMA no generó el PDF de este comprobante.');
+  }
+
+  Uri? _enlacePse(Map<dynamic, dynamic> fila, String numero) {
+    final persona = fila['nroprs']?.toString() ?? '';
+    final codigo = fila['codtrc']?.toString() ?? '';
+    final identificador = RegExp(r'^\d+$');
+    if (fila['flag_pse'].toString() != '1' ||
+        ![numero, persona, codigo].every(identificador.hasMatch)) {
+      return null;
+    }
+    // El portal usa los mismos campos y el mismo formato en bntPSE.
+    final identificadores = jsonEncode({
+      'nrokmp': numero,
+      'nroprs': persona,
+      'codbas': codigo,
+    });
+    final uuid = base64Encode(
+      identificadores.codeUnits.map((unidad) => unidad + 32).toList(),
+    );
+    return baseUrl
+        .resolve('/Smaix20/vista/formPayZonaPagoPSE.jsp')
+        .replace(queryParameters: {'uuid': uuid});
+  }
+
+  Future<Uint8List> fetchHorario(String periodo) async {
+    if (!RegExp(r'^\d{4}-\d+$').hasMatch(periodo)) {
+      throw const ErrorConfiguracion('El periodo del horario no es válido.');
+    }
+    var entrada = await _peticion(
+      'GET',
+      baseUrl.resolve(
+        'servlet/Adm/SystemManagerRedirect?event=REDIR&sma=X20&mnu=0000000848',
+      ),
+      cabeceras: {'Referer': _menu.toString()},
+    );
+    _validarConsultaAcademica(entrada);
+    if (entrada.url.path ==
+        '/Smaix23/vista/sistemas/login/formLoginRedirect.jsp') {
+      entrada = await _continuarSesionHorario(entrada);
+    }
+    final reporte = entrada.url
+        .resolve('/Smaix23/servlet/Adm/SystemConditionBuilder')
+        .replace(
+          queryParameters: {
+            'state': 'VEWRPT',
+            'idesvk': 'SCH011',
+            'titrps': '',
+            'txtxml': '<strprd>!$periodo!</strprd>',
+          },
+        );
+    final visor = await _peticion(
+      'GET',
+      reporte,
+      cabeceras: {'Referer': entrada.url.toString()},
+    );
+    _validarConsultaAcademica(visor);
+    if (_esPdf(visor.bytes)) return visor.bytes!;
+    for (final marco
+        in html
+            .parse(visor.cuerpo)
+            .querySelectorAll(
+              'a[href], iframe[src], embed[src], object[data]',
+            )) {
+      final ruta =
+          marco.attributes['href'] ??
+          marco.attributes['src'] ??
+          marco.attributes['data'];
+      final documento = ruta == null ? null : visor.url.resolve(ruta.trim());
+      if (documento != null && _rutaPdf(documento)) {
+        return _descargarPdf(documento, referer: visor.url);
+      }
+    }
+    throw const FormatoDesconocidoError(
+      'El SMA no generó el PDF del horario para ese periodo.',
+    );
+  }
+
+  Future<RespuestaHttp> _continuarSesionHorario(RespuestaHttp puente) async {
+    final pagina = html.parse(puente.cuerpo);
+    final identificador = pagina.querySelector('#ide')?.attributes['value'];
+    final credencial = pagina.querySelector('#psw')?.attributes['value'];
+    if (identificador == null || credencial == null) {
+      throw const SesionExpiradaError(
+        'El SMA no transfirió la sesión al módulo de horarios.',
+      );
+    }
+    final respuesta = await _peticion(
+      'GET',
+      puente.url
+          .resolve('/Smaix23/servlet/Adm/LoginRedirect')
+          .replace(
+            queryParameters: {
+              'event': 'REDIR',
+              'ide': identificador,
+              'psw': credencial,
+            },
+          ),
+      cabeceras: {
+        'Referer': puente.url.toString(),
+        'Accept': 'application/json, text/javascript, */*; q=0.01',
+        'X-Requested-With': 'XMLHttpRequest',
+      },
+    );
+    _validarConsultaAcademica(respuesta);
+    final datos = _leerJsonAcademico(respuesta.cuerpo);
+    final ruta = datos['url'];
+    final destino = ruta is String ? respuesta.url.resolve(ruta) : null;
+    if (destino == null ||
+        destino.scheme != baseUrl.scheme ||
+        destino.origin != baseUrl.origin ||
+        destino.userInfo.isNotEmpty ||
+        !destino.path.startsWith('/Smaix23/')) {
+      throw const SesionExpiradaError(
+        'El SMA no habilitó la sesión de horarios.',
+      );
+    }
+    final modulo = await _peticion(
+      'GET',
+      destino,
+      cabeceras: {'Referer': puente.url.toString()},
+    );
+    _validarConsultaAcademica(modulo);
+    return modulo;
+  }
+
+  Map<String, dynamic> _leerJsonAcademico(String contenido) {
+    try {
+      final datos = jsonDecode(contenido);
+      if (datos is Map<String, dynamic>) return datos;
+    } on FormatException {
+      // La respuesta no corresponde a un objeto JSON.
+    }
+    throw const FormatoDesconocidoError(
+      'El SMA devolvió una respuesta inesperada.',
+    );
+  }
+
+  bool _esPdf(Uint8List? bytes) =>
+      bytes != null &&
+      bytes.length >= 5 &&
+      ascii.decode(bytes.take(5).toList(), allowInvalid: true) == '%PDF-';
+
+  bool _rutaPdf(Uri documento) =>
+      documento.scheme == baseUrl.scheme &&
+      documento.origin == baseUrl.origin &&
+      documento.userInfo.isEmpty &&
+      RegExp(r'^/Smaix(?:12|23)/utility/reports/').hasMatch(documento.path) &&
+      documento.path.toLowerCase().endsWith('.pdf');
+
+  Future<Uint8List> _descargarPdf(Uri documento, {required Uri referer}) async {
+    if (!_rutaPdf(documento)) {
+      throw const FormatoDesconocidoError(
+        'El SMA devolvió una ruta de documento no válida.',
+      );
+    }
+    final respuesta = await _peticion(
+      'GET',
+      documento,
+      cabeceras: {
+        'Referer': referer.toString(),
+        'Accept': 'application/pdf,*/*;q=0.8',
+      },
+    );
+    _validarConsultaAcademica(respuesta);
+    if (!_esPdf(respuesta.bytes)) {
+      throw const FormatoDesconocidoError('El SMA no entregó un PDF válido.');
+    }
+    return respuesta.bytes!;
+  }
+
+  Future<List<String>> fetchPeriodosHistoricos(String usuario) async {
+    final hoja = await _peticion('GET', _urlHojaDeVida);
+    _validarConsultaAcademica(hoja);
+    final programa = RegExp(
+      r'accion=schAgnPrdGral[^"\s]*?&nropgm=(\d+)',
+    ).firstMatch(hoja.cuerpo)?.group(1);
+    if (programa == null) {
+      throw const FormatoDesconocidoError('El SMA no identificó el programa.');
+    }
+    final respuesta = await _peticion(
+      'GET',
+      _urlHojaDeVida.replace(
+        queryParameters: {
+          'accion': 'schAgnPrdGral',
+          'codprs': usuario,
+          'nropgm': programa,
+        },
+      ),
+    );
+    _validarConsultaAcademica(respuesta);
+    return html
+        .parse(respuesta.cuerpo)
+        .querySelectorAll('input[type=checkbox][value]')
+        .map((elemento) => elemento.attributes['value']!)
+        .where(RegExp(r'^\d{4}-\d+$').hasMatch)
+        .toSet()
+        .toList();
+  }
+
+  Future<List<NotaHistorica>> fetchHistorico(
+    String usuario,
+    String periodo,
+  ) async {
+    final respuesta = await _peticion(
+      'POST',
+      _urlHojaDeVida,
+      cabeceras: {'Content-Type': 'application/x-www-form-urlencoded'},
+      cuerpo: Uri(
+        queryParameters: {
+          'accion': 'schHistGral',
+          'agnPrd': periodo,
+          'codprs': usuario,
+        },
+      ).query,
+    );
+    _validarConsultaAcademica(respuesta);
+    return parsearHistorico(respuesta.cuerpo);
+  }
+
+  void _validarConsultaAcademica(RespuestaHttp respuesta) {
+    if (esPaginaLogin(respuesta.cuerpo) ||
+        const {401, 403}.contains(respuesta.estado)) {
+      throw const SesionExpiradaError('La sesión del SMA expiró.');
+    }
+    if (respuesta.estado >= 400 ||
+        respuesta.cuerpo.trimLeft().startsWith('Error:')) {
+      throw const ErrorRed('El SMA no pudo completar la consulta académica.');
+    }
+  }
 
   void cargarCookies(Map<String, String> cookies) {
     cookies.forEach((nombre, valor) {
@@ -127,27 +462,45 @@ class ClienteSmaix {
       if (separador <= 0) continue;
       final nombre = par.substring(0, separador).trim();
       final valor = par.substring(separador + 1).trim();
+      final ruta = RegExp(
+        r';\s*path=([^;]+)',
+        caseSensitive: false,
+      ).firstMatch(cabecera)?.group(1)?.trim();
+      final cookies = ruta == null || ruta == '/'
+          ? _cookies
+          : _cookiesPorRuta.putIfAbsent(ruta, () => {});
       if (valor.isEmpty) {
-        _cookies.remove(nombre);
+        cookies.remove(nombre);
       } else {
-        _cookies[nombre] = valor;
+        cookies[nombre] = valor;
       }
     }
   }
 
-  Map<String, String> _cabeceras(Uri url, Map<String, String> extra) => {
-    'User-Agent': _userAgent,
-    'Accept':
-        'text/html,application/xhtml+xml,application/xml;q=0.9,'
-        'image/avif,image/webp,*/*;q=0.8',
-    'Accept-Language': 'es-CO,es;q=0.9,en;q=0.8',
-    'Referer': baseUrl.toString(),
-    'Upgrade-Insecure-Requests': '1',
-    // Las cookies de la sesión nunca viajan a otro servidor.
-    if (_cookies.isNotEmpty && url.host == baseUrl.host)
-      'Cookie': _cookies.entries.map((c) => '${c.key}=${c.value}').join('; '),
-    ...extra,
-  };
+  Map<String, String> _cabeceras(Uri url, Map<String, String> extra) {
+    final cookies = <String, String>{..._cookies};
+    final rutas = _cookiesPorRuta.keys.toList()
+      ..sort((a, b) => a.length.compareTo(b.length));
+    for (final ruta in rutas) {
+      if (url.path == ruta ||
+          url.path.startsWith(ruta.endsWith('/') ? ruta : '$ruta/')) {
+        cookies.addAll(_cookiesPorRuta[ruta]!);
+      }
+    }
+    return {
+      'User-Agent': _userAgent,
+      'Accept':
+          'text/html,application/xhtml+xml,application/xml;q=0.9,'
+          'image/avif,image/webp,*/*;q=0.8',
+      'Accept-Language': 'es-CO,es;q=0.9,en;q=0.8',
+      'Referer': baseUrl.toString(),
+      'Upgrade-Insecure-Requests': '1',
+      // Las cookies de la sesión nunca viajan a otro servidor.
+      if (cookies.isNotEmpty && url.origin == baseUrl.origin)
+        'Cookie': cookies.entries.map((c) => '${c.key}=${c.value}').join('; '),
+      ...extra,
+    };
+  }
 
   /// Envía la petición y sigue las redirecciones como un navegador.
   Future<RespuestaHttp> _peticion(
@@ -335,8 +688,107 @@ class SesionPortal {
   ClienteSmaix? _cliente;
   String _usuario = '';
   String _password = '';
+  Future<void> _pendiente = Future<void>.value();
 
-  Future<String> consultar(String usuario, String password) async {
+  Future<T> _enCola<T>(Future<T> Function() accion) {
+    final solicitud = _pendiente.then((_) => accion());
+    _pendiente = solicitud.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace _) {},
+    );
+    return solicitud;
+  }
+
+  void _limpiar() {
+    _cliente?.cerrar();
+    _cliente = null;
+    _usuario = '';
+    _password = '';
+  }
+
+  void cerrar() => unawaited(_enCola(() async => _limpiar()));
+
+  Future<T> _consultaAcademica<T>(
+    String usuario,
+    String password,
+    Future<T> Function(ClienteSmaix cliente) operacion,
+  ) async {
+    final actual = _cliente;
+    if (actual != null && usuario == _usuario && password == _password) {
+      try {
+        return await operacion(actual);
+      } on SesionExpiradaError {
+        _limpiar();
+      }
+    }
+    await _consultarNotas(usuario, password);
+    return operacion(_cliente!);
+  }
+
+  Future<List<String>> periodosHistoricos(String usuario, String password) =>
+      _enCola(
+        () => _consultaAcademica(
+          usuario,
+          password,
+          (c) => c.fetchPeriodosHistoricos(usuario),
+        ),
+      );
+
+  Future<Uint8List> horario(String usuario, String password, String periodo) =>
+      _enCola(
+        () => _consultaAcademica(
+          usuario,
+          password,
+          (c) => c.fetchHorario(periodo),
+        ),
+      );
+
+  Future<List<Comprobante>> comprobantes(String usuario, String password) =>
+      _enCola(
+        () => _consultaAcademica(
+          usuario,
+          password,
+          (c) => c.fetchComprobantes(usuario),
+        ),
+      );
+
+  Future<Uint8List> comprobante(
+    String usuario,
+    String password,
+    String numero,
+  ) => _enCola(
+    () => _consultaAcademica(
+      usuario,
+      password,
+      (c) => c.fetchComprobante(numero),
+    ),
+  );
+
+  Future<List<MateriaPensum>> pensum(String usuario, String password) =>
+      _enCola(
+        () => _consultaAcademica(
+          usuario,
+          password,
+          (c) => c.fetchPensum(usuario),
+        ),
+      );
+
+  Future<List<NotaHistorica>> historico(
+    String usuario,
+    String password,
+    String periodo,
+  ) => _enCola(
+    () => _consultaAcademica(
+      usuario,
+      password,
+      (c) => c.fetchHistorico(usuario, periodo),
+    ),
+  );
+
+  Future<String> consultar(String usuario, String password) =>
+      _enCola(() => _consultarNotas(usuario, password));
+
+  Future<String> _consultarNotas(String usuario, String password) async {
     final actual = _cliente;
     if (actual != null && usuario == _usuario && password == _password) {
       try {
@@ -346,8 +798,7 @@ class SesionPortal {
       }
     }
 
-    actual?.cerrar();
-    _cliente = null;
+    _limpiar();
     final nuevo = _crearCliente();
     try {
       final html = await nuevo.login(usuario, password);
