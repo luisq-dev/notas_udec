@@ -1,7 +1,7 @@
 name: notas_udec
 description: Consulta las notas del portal Smaix de la Universidad de Cartagena.
 publish_to: 'none'
-version: 2.3.1+231
+version: 2.3.2+232
 
 environment:
   sdk: ^3.13.7
@@ -20,6 +20,8 @@ dev_dependencies:
   flutter_lints: ^6.0.0
 flutter:
   uses-material-design: true
+  assets:
+    - assets/identidad/universidad-de-cartagena.png
   fonts:
     - family: RobotoMono
       fonts:

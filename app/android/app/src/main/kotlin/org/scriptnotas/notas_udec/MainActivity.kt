@@ -2,9 +2,17 @@ package org.scriptnotas.notas_udec
 
 import android.content.Intent
 import android.content.ContentValues
+import android.content.ClipData
 import android.app.Activity
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.pm.PackageManager
 import android.content.pm.PackageInfo
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.pdf.PdfRenderer
@@ -22,11 +30,14 @@ import java.io.File
 import java.io.ByteArrayOutputStream
 import java.net.URL
 import java.security.MessageDigest
+import java.util.UUID
 import javax.net.ssl.HttpsURLConnection
 
 class MainActivity : FlutterActivity() {
+    private val canalAcademico = "novedades_academicas"
     private var guardadoPendiente: Pair<ByteArray, MethodChannel.Result>? = null
     private val solicitudGuardarPdf = 4672
+    private var permisoAvisos: MethodChannel.Result? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -38,6 +49,13 @@ class MainActivity : FlutterActivity() {
                 "renderizarPdf" -> renderizarPdf(call.arguments as? ByteArray, result)
                 "guardarPdf" -> guardarPdf(call.argument("nombre"), call.argument("bytes"), result)
                 "abrirPse" -> abrirPse(call.arguments as? String, result)
+                "compartirTarjeta" -> compartirTarjeta(call.arguments as? ByteArray, result)
+                "habilitarAvisos" -> habilitarAvisos(result)
+                "avisosHabilitados" -> result.success(avisosHabilitados())
+                "avisarCambios" -> {
+                    avisarCambios(call.arguments as? Int ?: 0)
+                    result.success(null)
+                }
                 else -> result.notImplemented()
             }
         }
@@ -51,6 +69,102 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+    }
+
+    private fun avisosHabilitados(): Boolean {
+        val manager = getSystemService(NotificationManager::class.java)
+        return manager.areNotificationsEnabled() &&
+            (Build.VERSION.SDK_INT < 26 ||
+                manager.getNotificationChannel(canalAcademico)?.importance != NotificationManager.IMPORTANCE_NONE)
+    }
+
+    private fun habilitarAvisos(result: MethodChannel.Result) {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            if (permisoAvisos != null) {
+                result.success(false)
+                return
+            }
+            permisoAvisos = result
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 4673)
+            return
+        }
+        result.success(avisosHabilitados())
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 4673) {
+            permisoAvisos?.success(
+                grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED && avisosHabilitados(),
+            )
+            permisoAvisos = null
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun avisarCambios(cantidad: Int) {
+        val manager = getSystemService(NotificationManager::class.java)
+        if (cantidad < 1 || !avisosHabilitados()) return
+        val constructor = if (Build.VERSION.SDK_INT >= 26) {
+            manager.createNotificationChannel(
+                NotificationChannel(canalAcademico, "Novedades académicas", NotificationManager.IMPORTANCE_DEFAULT),
+            )
+            Notification.Builder(this, canalAcademico)
+        } else {
+            Notification.Builder(this)
+        }
+        val abrir = Intent(this, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val pendiente = PendingIntent.getActivity(this, 0, abrir, PendingIntent.FLAG_IMMUTABLE)
+        manager.notify(4674, constructor
+            .setSmallIcon(R.drawable.ic_aviso_notas)
+            .setLargeIcon(BitmapFactory.decodeResource(resources, R.mipmap.ic_launcher))
+            .setContentTitle("Notas UdeC")
+            .setContentText("Tienes novedades académicas.")
+            .setContentIntent(pendiente)
+            .setAutoCancel(true)
+            .build())
+    }
+
+    private fun compartirTarjeta(png: ByteArray?, result: MethodChannel.Result) {
+        if (png == null || png.isEmpty() || png.size > 15 * 1024 * 1024) {
+            result.error("tarjeta_invalida", "No se recibió la imagen de la tarjeta.", null)
+            return
+        }
+        Thread {
+            val archivo = runCatching {
+                val carpeta = File(cacheDir, "tarjetas")
+                val caducidad = System.currentTimeMillis() - 24 * 60 * 60 * 1000L
+                carpeta.listFiles()?.filter { it.lastModified() < caducidad }
+                    ?.forEach { it.deleteRecursively() }
+                val salida = File(carpeta, UUID.randomUUID().toString())
+                check(salida.mkdirs())
+                File(salida, "Nota-UdeC.png").apply { writeBytes(png) }
+            }
+            runOnUiThread {
+                try {
+                    val uri = FileProvider.getUriForFile(
+                        this, "$packageName.actualizaciones", archivo.getOrThrow(),
+                    )
+                    val compartir = Intent(Intent.ACTION_SEND).apply {
+                        type = "image/png"
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                        clipData = ClipData.newRawUri("Tarjeta de Notas UdeC", uri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    startActivity(Intent.createChooser(compartir, null))
+                    result.success(null)
+                } catch (_: Exception) {
+                    result.error("compartir_tarjeta", "No se pudo abrir la opción de compartir.", null)
+                }
+            }
+        }.start()
     }
 
     private fun abrirPse(enlace: String?, result: MethodChannel.Result) {

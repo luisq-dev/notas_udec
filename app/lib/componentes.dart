@@ -29,26 +29,97 @@ class Caja extends StatelessWidget {
   Widget build(BuildContext context) {
     final modo = TemaBrutal.modoDe(context);
     final paleta = modo.paleta;
-    final minimalista = modo.esMinimalista;
+    final esquinas =
+        radio ??
+        BorderRadius.circular(
+          modo.esAcademico
+              ? 4
+              : modo.esBrutalista
+              ? radioBrutalista
+              : radioMinimalista,
+        );
+    final tieneContorno = grosor > 0;
+    final grande = sombra >= 5;
+    final relieve = modo.estilo == EstiloTema.neomorfismo && tieneContorno;
+    final luz = modo.brillo == Brightness.dark
+        ? const Color(0xFF403947)
+        : const Color(0xFFFFFFFF);
+
     return Container(
       padding: relleno,
       decoration: BoxDecoration(
         color: fondo ?? paleta.superficie,
-        borderRadius:
-            radio ??
-            BorderRadius.circular(
-              minimalista ? radioMinimalista : radioBrutalista,
-            ),
-        border: grosor > 0
-            ? Border.all(color: paleta.borde, width: minimalista ? 1 : grosor)
+        gradient: relieve && fondo == null
+            ? LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [paleta.superficie, paleta.superficie2],
+              )
             : null,
-        boxShadow: sombra > 0 && !minimalista
+        borderRadius: esquinas,
+        border: tieneContorno
+            ? Border.all(
+                color: relieve ? luz : paleta.borde,
+                width: modo.esBrutalista
+                    ? grosor
+                    : modo.esAcademico
+                    ? 1.5
+                    : 1,
+              )
+            : null,
+        boxShadow: relieve
+            ? [
+                BoxShadow(
+                  color: luz,
+                  offset: const Offset(-3, -3),
+                  blurRadius: grande ? 10 : 5,
+                ),
+                BoxShadow(
+                  color: paleta.sombra,
+                  offset: const Offset(4, 4),
+                  blurRadius: grande ? 12 : 6,
+                ),
+              ]
+            : sombra > 0 && modo.esBrutalista
             ? [BoxShadow(color: paleta.sombra, offset: Offset(sombra, sombra))]
             : null,
       ),
       child: child,
     );
   }
+}
+
+class MarcaAcademica extends StatelessWidget {
+  const MarcaAcademica({super.key, this.alto = 58, this.enCabecera = false});
+
+  final double alto;
+  final bool enCabecera;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    height: alto,
+    decoration: enCabecera
+        ? null
+        : BoxDecoration(
+            color: marfilAcademico,
+            border: Border(
+              bottom: BorderSide(
+                color: TemaBrutal.de(context).acento,
+                width: 2,
+              ),
+            ),
+          ),
+    padding: enCabecera
+        ? null
+        : const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+    alignment: Alignment.centerLeft,
+    child: Image.asset(
+      'assets/identidad/universidad-de-cartagena.png',
+      fit: BoxFit.contain,
+      alignment: Alignment.centerLeft,
+      semanticLabel: 'Escudo y nombre de la Universidad de Cartagena',
+    ),
+  );
 }
 
 /// Texto en negrita para títulos, botones y rótulos.
@@ -73,9 +144,11 @@ class Negrita extends StatelessWidget {
     texto,
     textAlign: alineacion,
     style: TextStyle(
-      fontFamily: TemaBrutal.modoDe(context).esMinimalista
-          ? null
-          : fuenteNegrita,
+      fontFamily: switch (TemaBrutal.modoDe(context).estilo) {
+        EstiloTema.academico when tamano >= 18 => 'serif',
+        EstiloTema.brutalista => fuenteNegrita,
+        _ => null,
+      },
       fontWeight: FontWeight.w700,
       fontSize: tamano,
       height: alturaLinea,
@@ -140,7 +213,9 @@ class _BotonState extends State<Boton> {
             width: widget.ancho,
             child: Caja(
               fondo: _pulsado ? textoBase : fondoBase,
-              radio: modo.esMinimalista ? radioCapsula : null,
+              radio: modo.esBrutalista || modo.esAcademico
+                  ? null
+                  : radioCapsula,
               grosor: widget.grosor,
               sombra: _pulsado ? 0 : widget.sombra,
               child: Center(
@@ -243,11 +318,15 @@ class Campo extends StatelessWidget {
     final modo = TemaBrutal.modoDe(context);
     final paleta = modo.paleta;
     final radio = BorderRadius.circular(
-      modo.esMinimalista ? radioMinimalista : radioBrutalista,
+      modo.esAcademico
+          ? 4
+          : modo.esBrutalista
+          ? radioBrutalista
+          : radioMinimalista,
     );
     OutlineInputBorder borde(double ancho) => OutlineInputBorder(
       borderRadius: radio,
-      borderSide: modo.esMinimalista
+      borderSide: !modo.esBrutalista
           ? BorderSide(
               color: ancho == 5 ? paleta.acento : paleta.borde,
               width: ancho == 5 ? 2 : 1,
@@ -286,6 +365,9 @@ class Campo extends StatelessWidget {
       ),
     );
     if (modo.esMinimalista) return campo;
+    if (!modo.esBrutalista) {
+      return Caja(grosor: 1, sombra: 0, child: campo);
+    }
     return DecoratedBox(
       decoration: BoxDecoration(
         color: paleta.superficie,

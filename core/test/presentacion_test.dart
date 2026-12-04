@@ -23,6 +23,22 @@ void main() {
       expect(calcular(4, 3, 5, 2).textoDefinitiva, '3,20');
     });
 
+    test('muestra un guion cuando ya se publicaron los cuatro cortes', () {
+      expect(calcular(4, 3, 5, 2).textoRequerida, '-');
+    });
+
+    test('Inglés muestra la definitiva como único corte sin ponderarla', () {
+      const ingles = Asignatura(
+        codigo: '4704716',
+        materia: 'INGLÉS II',
+        p4: 0,
+        definitiva: 4.5,
+      );
+      expect(DatosMateria(ingles).cortes, [('4P', '4.5')]);
+      expect(CalculoCortes(ingles).definitiva, 4.5);
+      expect(CalculoCortes(ingles).textoRequerida, '-');
+    });
+
     test('calcula la nota necesaria y sus límites', () {
       expect(calcular(4, 3, 5, null).textoRequerida, '1,50');
       expect(calcular(2, 2, 1, null).textoRequerida, '5,00');

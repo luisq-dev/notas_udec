@@ -5,6 +5,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 abstract interface class Almacen {
   Future<String?> leerTema();
   Future<void> guardarTema(String tema);
+  Future<bool> leerProgreso();
+  Future<void> guardarProgreso(bool activo);
 
   Future<bool> leerRecordar();
   Future<void> guardarRecordar(bool activo);
@@ -42,6 +44,14 @@ class AlmacenDispositivo implements Almacen {
 
   @override
   Future<void> guardarTema(String tema) => _preferencias.setString(_tema, tema);
+
+  @override
+  Future<bool> leerProgreso() async =>
+      await _preferencias.getBool('mostrar_progreso') ?? false;
+
+  @override
+  Future<void> guardarProgreso(bool activo) =>
+      _preferencias.setBool('mostrar_progreso', activo);
 
   @override
   Future<bool> leerRecordar() async =>

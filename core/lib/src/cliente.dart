@@ -133,6 +133,48 @@ class ClienteSmaix {
   );
   Uri get _menu => baseUrl.resolve('vista/mainMenu.jsp');
 
+  Future<Uint8List?> fetchFotoPerfil(String notasHtml) async {
+    final cabecera = html.parse(notasHtml).querySelector('#tableHprs');
+    if (cabecera == null) return null;
+    for (final imagen in cabecera.querySelectorAll('img[src]')) {
+      final fuente = imagen.attributes['src']!;
+      final ancho = double.tryParse(imagen.attributes['width'] ?? '') ?? 0;
+      final alto = double.tryParse(imagen.attributes['height'] ?? '') ?? 0;
+      final marca = '${imagen.id} ${imagen.attributes['alt'] ?? ''} $fuente';
+      if (ancho < 65 &&
+          alto < 65 &&
+          !RegExp(
+            r'foto|photo|retrato|portrait',
+            caseSensitive: false,
+          ).hasMatch(marca)) {
+        continue;
+      }
+      final ruta = urlNotas.resolve(fuente);
+      if (ruta.scheme != baseUrl.scheme ||
+          ruta.origin != baseUrl.origin ||
+          ruta.userInfo.isNotEmpty) {
+        continue;
+      }
+      final respuesta = await _peticion(
+        'GET',
+        ruta,
+        cabeceras: {'Referer': urlNotas.toString()},
+      );
+      final bytes = respuesta.bytes;
+      if (respuesta.estado == 200 &&
+          bytes != null &&
+          bytes.length >= 8 &&
+          ((bytes[0] == 255 && bytes[1] == 216) ||
+              (bytes[0] == 137 &&
+                  bytes[1] == 80 &&
+                  bytes[2] == 78 &&
+                  bytes[3] == 71))) {
+        return bytes;
+      }
+    }
+    return null;
+  }
+
   Future<List<MateriaPensum>> fetchPensum(String usuario) async {
     final respuesta = await _peticion(
       'GET',
@@ -706,83 +748,90 @@ class SesionPortal {
     _password = '';
   }
 
-  void cerrar() => unawaited(_enCola(() async => _limpiar()));
+  int _generacion = 0;
+
+  void cerrar() {
+    _generacion++;
+    unawaited(_enCola(() async => _limpiar()));
+  }
 
   Future<T> _consultaAcademica<T>(
     String usuario,
     String password,
     Future<T> Function(ClienteSmaix cliente) operacion,
   ) async {
-    final actual = _cliente;
-    if (actual != null && usuario == _usuario && password == _password) {
-      try {
-        return await operacion(actual);
-      } on SesionExpiradaError {
-        _limpiar();
-      }
+    final generacion = _generacion;
+    Future<ClienteSmaix> autenticar({ClienteSmaix? vencido}) => _enCola(
+      () async {
+        if (generacion != _generacion) {
+          throw const SesionExpiradaError('La sesión se cerró.');
+        }
+        if (vencido != null && identical(vencido, _cliente)) _limpiar();
+        if (_cliente == null || usuario != _usuario || password != _password) {
+          await _consultarNotas(usuario, password);
+        }
+        if (generacion != _generacion) {
+          throw const SesionExpiradaError('La sesión se cerró.');
+        }
+        return _cliente!;
+      },
+    );
+
+    // Solo la autenticación se serializa. El reporte del horario puede
+    // tardar varios segundos y no debe detener las otras lecturas.
+    final actual = await autenticar();
+    try {
+      return await operacion(actual);
+    } on SesionExpiradaError {
+      final renovado = await autenticar(vencido: actual);
+      return operacion(renovado);
     }
-    await _consultarNotas(usuario, password);
-    return operacion(_cliente!);
   }
 
   Future<List<String>> periodosHistoricos(String usuario, String password) =>
-      _enCola(
-        () => _consultaAcademica(
-          usuario,
-          password,
-          (c) => c.fetchPeriodosHistoricos(usuario),
-        ),
+      _consultaAcademica(
+        usuario,
+        password,
+        (c) => c.fetchPeriodosHistoricos(usuario),
       );
 
   Future<Uint8List> horario(String usuario, String password, String periodo) =>
-      _enCola(
-        () => _consultaAcademica(
-          usuario,
-          password,
-          (c) => c.fetchHorario(periodo),
-        ),
-      );
+      _consultaAcademica(usuario, password, (c) => c.fetchHorario(periodo));
 
   Future<List<Comprobante>> comprobantes(String usuario, String password) =>
-      _enCola(
-        () => _consultaAcademica(
-          usuario,
-          password,
-          (c) => c.fetchComprobantes(usuario),
-        ),
+      _consultaAcademica(
+        usuario,
+        password,
+        (c) => c.fetchComprobantes(usuario),
       );
 
   Future<Uint8List> comprobante(
     String usuario,
     String password,
     String numero,
-  ) => _enCola(
-    () => _consultaAcademica(
-      usuario,
-      password,
-      (c) => c.fetchComprobante(numero),
-    ),
+  ) => _consultaAcademica(usuario, password, (c) => c.fetchComprobante(numero));
+
+  Future<Uint8List?> fotoPerfil(
+    String usuario,
+    String password,
+    String notasHtml,
+  ) => _consultaAcademica(
+    usuario,
+    password,
+    (c) => c.fetchFotoPerfil(notasHtml),
   );
 
   Future<List<MateriaPensum>> pensum(String usuario, String password) =>
-      _enCola(
-        () => _consultaAcademica(
-          usuario,
-          password,
-          (c) => c.fetchPensum(usuario),
-        ),
-      );
+      _consultaAcademica(usuario, password, (c) => c.fetchPensum(usuario));
 
   Future<List<NotaHistorica>> historico(
     String usuario,
     String password,
     String periodo,
-  ) => _enCola(
-    () => _consultaAcademica(
-      usuario,
-      password,
-      (c) => c.fetchHistorico(usuario, periodo),
-    ),
+  ) => _consultaAcademica(
+    usuario,
+    password,
+    (c) => c.fetchHistorico(usuario, periodo),
   );
 
   Future<String> consultar(String usuario, String password) =>

@@ -47,20 +47,91 @@ const _paletaOscura = Paleta(
 );
 
 const _paletaMinimalOscura = Paleta(
-  fondo: Color(0xFF161616),
-  superficie: Color(0xFF202020),
-  superficie2: Color(0xFF2C2C2C),
-  texto: Color(0xFFF9F9F9),
-  tenue: Color(0xFFC0C0C0),
-  borde: Color(0xFF777777),
+  fondo: Color(0xFF19191C),
+  superficie: Color(0xFF242427),
+  superficie2: Color(0xFF2E2D32),
+  texto: Color(0xFFFAF8F4),
+  tenue: Color(0xFFC4C0CC),
+  borde: Color(0xFF45434A),
   sombra: Colors.transparent,
-  acento: Color(0xFFF5F5F5),
-  sobreAcento: Color(0xFF191919),
-  error: Color(0xFFD5D5D5),
-  sobreError: Color(0xFF191919),
+  acento: Color(0xFFEDE8F5),
+  sobreAcento: Color(0xFF24212A),
+  error: Color(0xFFFFA9BD),
+  sobreError: Color(0xFF55182E),
+);
+
+const _paletaNeoClara = Paleta(
+  fondo: Color(0xFFECEAE9),
+  superficie: Color(0xFFF0EEED),
+  superficie2: Color(0xFFE7E3E2),
+  texto: Color(0xFF34262B),
+  tenue: Color(0xFF64565B),
+  borde: Color(0xFFCFC7C8),
+  sombra: Color(0xFFBFB5B7),
+  acento: Color(0xFFA93248),
+  sobreAcento: Color(0xFFFFFFFF),
+  error: Color(0xFF9F2541),
+  sobreError: Color(0xFFFFFFFF),
+);
+
+const _paletaNeoOscura = Paleta(
+  fondo: Color(0xFF26232C),
+  superficie: Color(0xFF2C2933),
+  superficie2: Color(0xFF24212A),
+  texto: Color(0xFFF9EDF3),
+  tenue: Color(0xFFCDBCC8),
+  borde: Color(0xFF4A4250),
+  sombra: Color(0xFF120F17),
+  acento: Color(0xFFFF9AA5),
+  sobreAcento: Color(0xFF46202B),
+  error: Color(0xFFFF9EBA),
+  sobreError: Color(0xFF4F1631),
+);
+
+// El negro y el verde laurel proceden del escudo; el dorado es el solicitado.
+const verdeLaurelAcademico = Color(0xFF29452D);
+const marfilAcademico = Color(0xFFFFF9E9);
+
+const _academicaOscura = Paleta(
+  fondo: Color(0xFF161914),
+  superficie: Color(0xFF23281F),
+  superficie2: Color(0xFF30372A),
+  texto: Color(0xFFF9F3E5),
+  tenue: Color(0xFFCDC6B4),
+  borde: Color(0xFF75654A),
+  sombra: Color(0xFF000000),
+  acento: Color(0xFFDDB44B),
+  sobreAcento: Color(0xFF211B11),
+  error: Color(0xFFFFB9A9),
+  sobreError: Color(0xFF50231A),
+);
+
+const _academicaClara = Paleta(
+  fondo: Color(0xFFF4EFE3),
+  superficie: Color(0xFFFFFDF6),
+  superficie2: Color(0xFFECE7D8),
+  texto: Color(0xFF222419),
+  tenue: Color(0xFF545747),
+  borde: Color(0xFF80714C),
+  sombra: Color(0xFF40311B),
+  acento: Color(0xFFDDB44B),
+  sobreAcento: Color(0xFF222419),
+  error: Color(0xFF962C23),
+  sobreError: Color(0xFFFFFFFF),
 );
 
 enum Apariencia { claro, oscuro, adaptativo }
+
+enum EstiloTema {
+  academico('Académico'),
+  brutalista('Brutalista'),
+  minimalista('Minimalista'),
+  neomorfismo('Neomorfismo');
+
+  const EstiloTema(this.nombre);
+
+  final String nombre;
+}
 
 enum ModoTema {
   oscuro(_paletaOscura, Brightness.dark),
@@ -80,36 +151,98 @@ enum ModoTema {
     ),
     Brightness.light,
   ),
-  minimalOscuro(_paletaMinimalOscura, Brightness.dark),
+  minimalOscuro(
+    _paletaMinimalOscura,
+    Brightness.dark,
+    estilo: EstiloTema.minimalista,
+  ),
   minimalClaro(
     Paleta(
-      fondo: Color(0xFFFAFAFA),
+      fondo: Color(0xFFF4F2EF),
       superficie: Colors.white,
-      superficie2: Color(0xFFF1F1F1),
-      texto: Color(0xFF191919),
-      tenue: Color(0xFF595959),
-      borde: Color(0xFF888888),
+      superficie2: Color(0xFFF1EEEA),
+      texto: Color(0xFF232126),
+      tenue: Color(0xFF59555D),
+      borde: Color(0xFFE1DCD7),
       sombra: Colors.transparent,
-      acento: Color(0xFF202020),
+      acento: Color(0xFF25222B),
       sobreAcento: Colors.white,
-      error: Color(0xFF3D3D3D),
+      error: Color(0xFFAB2E52),
       sobreError: Colors.white,
     ),
     Brightness.light,
+    estilo: EstiloTema.minimalista,
   ),
   adaptativo(_paletaOscura, Brightness.dark, sigueSistema: true),
-  minimalAdaptativo(_paletaMinimalOscura, Brightness.dark, sigueSistema: true);
+  minimalAdaptativo(
+    _paletaMinimalOscura,
+    Brightness.dark,
+    estilo: EstiloTema.minimalista,
+    sigueSistema: true,
+  ),
+  neoClaro(_paletaNeoClara, Brightness.light, estilo: EstiloTema.neomorfismo),
+  neoOscuro(_paletaNeoOscura, Brightness.dark, estilo: EstiloTema.neomorfismo),
+  neoAdaptativo(
+    _paletaNeoOscura,
+    Brightness.dark,
+    estilo: EstiloTema.neomorfismo,
+    sigueSistema: true,
+  ),
+  academicoClaro(
+    _academicaClara,
+    Brightness.light,
+    estilo: EstiloTema.academico,
+  ),
+  academicoOscuro(
+    _academicaOscura,
+    Brightness.dark,
+    estilo: EstiloTema.academico,
+  ),
+  academicoAdaptativo(
+    _academicaOscura,
+    Brightness.dark,
+    estilo: EstiloTema.academico,
+    sigueSistema: true,
+  );
 
-  const ModoTema(this.paleta, this.brillo, {this.sigueSistema = false});
+  const ModoTema(
+    this.paleta,
+    this.brillo, {
+    this.estilo = EstiloTema.brutalista,
+    this.sigueSistema = false,
+  });
 
   final Paleta paleta;
   final Brightness brillo;
+  final EstiloTema estilo;
   final bool sigueSistema;
 
-  bool get esMinimalista =>
-      this == minimalClaro ||
-      this == minimalOscuro ||
-      this == minimalAdaptativo;
+  (Color, Color) get coloresAprobado {
+    if (estilo == EstiloTema.academico) {
+      return (verdeLaurelAcademico, marfilAcademico);
+    }
+    if (esBrutalista) return (Paleta.aprobado, Paleta.sobreAprobado);
+    return brillo == Brightness.dark
+        ? (const Color(0xFF184842), const Color(0xFFB6F6DC))
+        : (const Color(0xFFDCF7EB), const Color(0xFF155A47));
+  }
+
+  Color get acentoSuave => esMinimalista
+      ? (brillo == Brightness.dark
+            ? const Color(0xFF3F3451)
+            : const Color(0xFFF0E6FC))
+      : Color.alphaBlend(
+          paleta.acento.withValues(alpha: 0.12),
+          paleta.superficie,
+        );
+
+  Color get textoLaurel => brillo == Brightness.dark
+      ? const Color(0xFFBFD2AC)
+      : verdeLaurelAcademico;
+
+  bool get esAcademico => estilo == EstiloTema.academico;
+  bool get esMinimalista => estilo == EstiloTema.minimalista;
+  bool get esBrutalista => estilo == EstiloTema.brutalista;
 
   Apariencia get apariencia => sigueSistema
       ? Apariencia.adaptativo
@@ -117,10 +250,10 @@ enum ModoTema {
       ? Apariencia.oscuro
       : Apariencia.claro;
 
-  ModoTema conEstilo(bool minimalista) => _combinar(minimalista, apariencia);
+  ModoTema conEstilo(EstiloTema nuevo) => _combinar(nuevo, apariencia);
 
   ModoTema conApariencia(Apariencia apariencia) =>
-      _combinar(esMinimalista, apariencia);
+      _combinar(estilo, apariencia);
 
   ModoTema resolver(Brightness brilloSistema) => sigueSistema
       ? conApariencia(
@@ -130,18 +263,18 @@ enum ModoTema {
         )
       : this;
 
-  static ModoTema _combinar(bool minimalista, Apariencia apariencia) =>
-      switch ((minimalista, apariencia)) {
-        (false, Apariencia.claro) => claro,
-        (false, Apariencia.oscuro) => oscuro,
-        (false, Apariencia.adaptativo) => adaptativo,
-        (true, Apariencia.claro) => minimalClaro,
-        (true, Apariencia.oscuro) => minimalOscuro,
-        (true, Apariencia.adaptativo) => minimalAdaptativo,
-      };
+  static ModoTema _combinar(EstiloTema estilo, Apariencia apariencia) =>
+      values.firstWhere(
+        (modo) => modo.estilo == estilo && modo.apariencia == apariencia,
+      );
 
-  static ModoTema desdeNombre(String? nombre) =>
-      values.where((modo) => modo.name == nombre).firstOrNull ?? oscuro;
+  static ModoTema desdeNombre(String? nombre) => switch (nombre) {
+    'glassClaro' => minimalClaro,
+    'glassOscuro' => minimalOscuro,
+    'glassAdaptativo' => minimalAdaptativo,
+    _ =>
+      values.where((modo) => modo.name == nombre).firstOrNull ?? academicoClaro,
+  };
 }
 
 const fuenteNegrita = 'RobotoBold';
@@ -163,13 +296,30 @@ ThemeData _crearTema(ModoTema modo) {
   final paleta = modo.paleta;
   return ThemeData(
     brightness: modo.brillo,
+    colorScheme: !modo.esBrutalista
+        ? ColorScheme.fromSeed(
+            seedColor: modo.esMinimalista
+                ? const Color(0xFF6550C3)
+                : paleta.acento,
+            brightness: modo.brillo,
+          ).copyWith(
+            primary: paleta.acento,
+            onPrimary: paleta.sobreAcento,
+            surface: paleta.superficie,
+            onSurface: paleta.texto,
+            error: paleta.error,
+            onError: paleta.sobreError,
+          )
+        : null,
     scaffoldBackgroundColor: paleta.fondo,
     useMaterial3: false,
     splashFactory: NoSplash.splashFactory,
     highlightColor: Colors.transparent,
     textSelectionTheme: TextSelectionThemeData(
       cursorColor: paleta.texto,
-      selectionColor: paleta.acento.withValues(alpha: 0.5),
+      selectionColor: paleta.acento.withValues(
+        alpha: modo.esBrutalista ? 0.5 : 0.25,
+      ),
       selectionHandleColor: paleta.texto,
     ),
     pageTransitionsTheme: const PageTransitionsTheme(

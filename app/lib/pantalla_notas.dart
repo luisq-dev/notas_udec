@@ -1,4 +1,8 @@
+import 'dart:ui' show ImageByteFormat;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:notas_core/notas_core.dart';
 
 import 'componentes.dart';
@@ -24,26 +28,51 @@ class PantallaNotas extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(14, 12, 20, 6),
-              child: Caja(
-                fondo: paleta.fondo,
-                grosor: 0,
-                sombra: 0,
-                child: Row(
-                  spacing: modo.esMinimalista ? 6 : 9,
-                  children: [
-                    Expanded(
-                      child: Negrita(
-                        'NOTAS',
-                        tamano: modo.esMinimalista ? 20 : 30,
+            if (modo.esAcademico)
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: marfilAcademico,
+                  border: Border(
+                    bottom: BorderSide(color: paleta.acento, width: 2),
+                  ),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 6, 10, 8),
+                  child: Row(
+                    spacing: 8,
+                    children: [
+                      const Expanded(
+                        child: MarcaAcademica(alto: 66, enCabecera: true),
                       ),
-                    ),
-                    BotonConfiguracion(controlador: controlador),
-                  ],
+                      ControlesCabecera(
+                        controlador: controlador,
+                        enCabeceraAcademica: true,
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            else
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 12, 20, 6),
+                child: Caja(
+                  fondo: paleta.fondo,
+                  grosor: 0,
+                  sombra: 0,
+                  child: Row(
+                    spacing: !modo.esBrutalista ? 6 : 9,
+                    children: [
+                      Expanded(
+                        child: Negrita(
+                          'NOTAS',
+                          tamano: modo.esBrutalista ? 30 : 20,
+                        ),
+                      ),
+                      ControlesCabecera(controlador: controlador),
+                    ],
+                  ),
                 ),
               ),
-            ),
             Expanded(
               child: resultado == null
                   ? const SizedBox.shrink()
@@ -92,7 +121,13 @@ class PantallaNotas extends StatelessWidget {
         'No hay asignaturas en sesión para este periodo. Actualiza más tarde.',
       );
     }
-    return _TarjetaMateria(resultado.asignaturas[indice - 1], indice - 1);
+    final asignatura = resultado.asignaturas[indice - 1];
+    return _TarjetaMateria(
+      asignatura,
+      indice - 1,
+      mostrarProgreso: controlador.mostrarProgreso,
+      key: ValueKey((asignatura.codigo, asignatura.grupo, indice)),
+    );
   }
 }
 
@@ -105,22 +140,29 @@ class _TarjetaEstudiante extends StatelessWidget {
   Widget build(BuildContext context) {
     final modo = TemaBrutal.modoDe(context);
     final paleta = modo.paleta;
-    final color = modo.esMinimalista ? paleta.texto : paleta.sobreAcento;
+    final color = modo.esAcademico
+        ? marfilAcademico
+        : modo.esBrutalista || modo.esMinimalista
+        ? paleta.sobreAcento
+        : paleta.texto;
     final datos = DatosEstudiante(resultado);
-    final fino = TextStyle(fontSize: 11, color: color);
     return Caja(
-      fondo: modo.esMinimalista ? paleta.superficie : paleta.acento,
-      relleno: const EdgeInsets.all(14),
+      fondo: modo.esAcademico
+          ? verdeLaurelAcademico
+          : modo.esBrutalista || modo.esMinimalista
+          ? paleta.acento
+          : modo.acentoSuave,
+      relleno: EdgeInsets.all(modo.esMinimalista ? 19 : 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 4,
+        spacing: modo.esMinimalista ? 8 : 4,
         children: [
-          if (modo.esMinimalista)
+          if (!modo.esBrutalista)
             Align(
               alignment: Alignment.centerLeft,
               child: Caja(
-                fondo: paleta.acento,
-                radio: radioCapsula,
+                fondo: modo.esMinimalista ? modo.acentoSuave : paleta.acento,
+                radio: modo.esAcademico ? null : radioCapsula,
                 grosor: 0,
                 relleno: const EdgeInsets.symmetric(
                   horizontal: 10,
@@ -129,7 +171,7 @@ class _TarjetaEstudiante extends StatelessWidget {
                 child: Negrita(
                   'PERIODO ${datos.periodo}',
                   tamano: 11,
-                  color: paleta.sobreAcento,
+                  color: modo.esMinimalista ? paleta.texto : paleta.sobreAcento,
                 ),
               ),
             )
@@ -137,53 +179,108 @@ class _TarjetaEstudiante extends StatelessWidget {
             Negrita('PERIODO ${datos.periodo}', tamano: 11, color: color),
           Negrita(
             datos.nombre.toUpperCase(),
-            tamano: modo.esMinimalista ? 22 : 28,
-            alturaLinea: modo.esMinimalista ? null : 1.05,
+            tamano: modo.esMinimalista
+                ? 26
+                : modo.esBrutalista
+                ? 28
+                : 22,
+            alturaLinea: !modo.esBrutalista ? null : 1.05,
             color: color,
           ),
-          Text(
-            [
-              'CÓDIGO ${datos.codigo}',
-              'DOC. ${datos.documento}',
-              'SEMESTRE ${datos.semestre}',
-              if (datos.sexo != '-') 'SEXO ${datos.sexo.toUpperCase()}',
-            ].join(' / '),
-            style: fino,
-          ),
-          Negrita(datos.programa.toUpperCase(), color: color),
-          Text(datos.correo, style: fino),
-          Text(
-            'PENSUM ${datos.pensum} / ${datos.total} ASIGNATURAS',
-            style: fino,
-          ),
+          Text(datos.programa, style: TextStyle(fontSize: 13, color: color)),
         ],
       ),
     );
   }
 }
 
-class _TarjetaMateria extends StatelessWidget {
-  const _TarjetaMateria(this.asignatura, this.indice);
+class _TarjetaMateria extends StatefulWidget {
+  const _TarjetaMateria(
+    this.asignatura,
+    this.indice, {
+    required this.mostrarProgreso,
+    super.key,
+  });
 
   final Asignatura asignatura;
   final int indice;
+  final bool mostrarProgreso;
+
+  @override
+  State<_TarjetaMateria> createState() => _TarjetaMateriaState();
+}
+
+class _TarjetaMateriaState extends State<_TarjetaMateria> {
+  static const _canal = MethodChannel('org.scriptnotas.notas_udec/portal');
+  static const _anchoCompartir = 42.0;
+  static const _anchoGrupo = 44.0;
+  final _captura = GlobalKey();
+  final _anclaCompartir = LayerLink();
+  bool _compartiendo = false;
+
+  Future<void> _compartir() async {
+    setState(() => _compartiendo = true);
+    try {
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted) return;
+      final tarjeta =
+          _captura.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+      final imagen = await tarjeta.toImage(pixelRatio: 2);
+      try {
+        final datos = await imagen.toByteData(format: ImageByteFormat.png);
+        if (datos == null) throw StateError('No se pudo generar el PNG.');
+        if (!mounted) return;
+        await _canal.invokeMethod<void>(
+          'compartirTarjeta',
+          datos.buffer.asUint8List(datos.offsetInBytes, datos.lengthInBytes),
+        );
+      } finally {
+        imagen.dispose();
+      }
+    } catch (_) {
+      if (mounted) {
+        await showDialog<void>(
+          context: context,
+          builder: (context) => Dialog(
+            backgroundColor: Colors.transparent,
+            elevation: 0,
+            child: Caja(
+              relleno: const EdgeInsets.all(20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 14,
+                children: [
+                  const Negrita('No se pudo compartir la tarjeta', tamano: 19),
+                  Boton(
+                    texto: 'Cerrar',
+                    resaltado: true,
+                    alPulsar: () => Navigator.of(context).pop(),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _compartiendo = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final modo = TemaBrutal.modoDe(context);
     final paleta = modo.paleta;
-    final datos = DatosMateria(asignatura);
-    final calculo = CalculoCortes(asignatura);
+    final datos = DatosMateria(widget.asignatura);
+    final calculo = CalculoCortes(widget.asignatura);
     final (fondoDef, textoDef) = switch (calculo.definitiva) {
       null => (paleta.superficie2, paleta.tenue),
       final nota when nota < notaMinimaAprobar => (
         paleta.error,
         paleta.sobreError,
       ),
-      _ =>
-        modo.esMinimalista
-            ? (paleta.acento, paleta.sobreAcento)
-            : (Paleta.aprobado, Paleta.sobreAprobado),
+      _ => modo.coloresAprobado,
     };
 
     final tarjeta = Caja(
@@ -199,19 +296,27 @@ class _TarjetaMateria extends StatelessWidget {
               Expanded(
                 child: Negrita(
                   datos.materia.toUpperCase(),
-                  tamano: modo.esMinimalista ? 15 : 18,
+                  color: modo.esAcademico ? modo.textoLaurel : null,
+                  tamano: !modo.esBrutalista ? 15 : 18,
                 ),
               ),
-              if (modo.esMinimalista)
+              CompositedTransformTarget(
+                link: _anclaCompartir,
+                child: SizedBox(
+                  width: _anchoCompartir,
+                  height: modo.esBrutalista ? _anchoCompartir : 28,
+                ),
+              ),
+              if (!modo.esBrutalista)
                 Caja(
-                  fondo: paleta.superficie2,
+                  fondo: modo.acentoSuave,
                   radio: radioCapsula,
                   grosor: 0,
                   child: SizedBox(
-                    width: 44,
+                    width: _anchoGrupo,
                     height: 28,
                     child: Center(
-                      child: Negrita(datos.grupo, color: paleta.texto),
+                      child: Negrita(datos.grupo, color: paleta.acento),
                     ),
                   ),
                 ),
@@ -228,6 +333,18 @@ class _TarjetaMateria extends StatelessWidget {
                 Expanded(child: _CeldaNota(etiqueta, valor)),
             ],
           ),
+          if (widget.mostrarProgreso)
+            ClipRRect(
+              borderRadius: radioCapsula,
+              child: LinearProgressIndicator(
+                minHeight: 7,
+                value: ((calculo.definitiva ?? 0) / notaMaxima).clamp(0.0, 1.0),
+                semanticsLabel:
+                    '${datos.materia}: ${textoNota(calculo.definitiva ?? 0)} de 5',
+                color: modo.esAcademico ? modo.textoLaurel : paleta.acento,
+                backgroundColor: paleta.superficie2,
+              ),
+            ),
           IntrinsicHeight(
             child: Row(
               spacing: 5,
@@ -255,25 +372,62 @@ class _TarjetaMateria extends StatelessWidget {
         ],
       ),
     );
-    if (modo.esMinimalista) return tarjeta;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    final contenido = !modo.esBrutalista
+        ? tarjeta
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Padding(
+                  padding: const EdgeInsets.only(left: 12),
+                  child: Caja(
+                    fondo:
+                        coloresMateria[widget.indice % coloresMateria.length],
+                    grosor: 2,
+                    sombra: 4,
+                    radio: const BorderRadius.vertical(top: Radius.circular(8)),
+                    relleno: const EdgeInsets.fromLTRB(10, 4, 10, 3),
+                    child: Negrita('GRUPO ${datos.grupo}', color: Colors.black),
+                  ),
+                ),
+              ),
+              tarjeta,
+            ],
+          );
+    return Stack(
       children: [
-        Align(
-          alignment: Alignment.centerLeft,
-          child: Padding(
-            padding: const EdgeInsets.only(left: 12),
-            child: Caja(
-              fondo: coloresMateria[indice % coloresMateria.length],
-              grosor: 2,
-              sombra: 4,
-              radio: const BorderRadius.vertical(top: Radius.circular(8)),
-              relleno: const EdgeInsets.fromLTRB(10, 4, 10, 3),
-              child: Negrita('GRUPO ${datos.grupo}', color: Colors.black),
+        RepaintBoundary(
+          key: _captura,
+          child: ColoredBox(
+            color: paleta.fondo,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(4, 4, 8, 8),
+              child: contenido,
             ),
           ),
         ),
-        tarjeta,
+        Positioned.fill(
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: CompositedTransformFollower(
+              link: _anclaCompartir,
+              showWhenUnlinked: false,
+              offset: modo.esBrutalista ? Offset.zero : const Offset(0, -7),
+              child: IconButton(
+                tooltip: 'Compartir tarjeta de ${datos.materia}',
+                color: modo.esBrutalista ? paleta.texto : paleta.acento,
+                iconSize: 18,
+                constraints: const BoxConstraints.tightFor(
+                  width: _anchoCompartir,
+                  height: _anchoCompartir,
+                ),
+                icon: const Icon(Icons.ios_share_outlined),
+                onPressed: _compartiendo ? null : _compartir,
+              ),
+            ),
+          ),
+        ),
       ],
     );
   }
@@ -298,7 +452,8 @@ class _CeldaNota extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final paleta = TemaBrutal.de(context);
+    final modo = TemaBrutal.modoDe(context);
+    final paleta = modo.paleta;
     final texto = Negrita(
       valor,
       tamano: permitirVariasLineas ? 14 : 20,
@@ -309,7 +464,7 @@ class _CeldaNota extends StatelessWidget {
     );
     return Caja(
       fondo: fondo ?? paleta.superficie2,
-      grosor: 2,
+      grosor: modo.esMinimalista ? 0 : 2,
       sombra: 0,
       relleno: const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
       child: Column(

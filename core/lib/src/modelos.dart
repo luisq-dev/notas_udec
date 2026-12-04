@@ -101,6 +101,15 @@ class Asignatura {
 
   List<double?> get cortes => [p1, p2, p3, p4];
 
+  static final _nombreIngles = RegExp(r'^ingl[eé]s\b', caseSensitive: false);
+
+  bool get esIngles => _nombreIngles.hasMatch(materia.trimLeft());
+
+  double? get notaUnicaIngles {
+    final nota = definitiva ?? p4;
+    return nota == 0 ? null : nota;
+  }
+
   Map<String, Object?> aMapa() => {
     'item': item,
     'codigo': codigo,

@@ -81,7 +81,7 @@ class _PantallaLoginState extends State<PantallaLogin> {
     if (_c.entrandoSolo) {
       return Scaffold(
         body: Center(
-          child: Negrita('ENTRANDO...', tamano: 40, color: paleta.texto),
+          child: Negrita('CARGANDO...', tamano: 40, color: paleta.texto),
         ),
       );
     }
@@ -95,10 +95,14 @@ class _PantallaLoginState extends State<PantallaLogin> {
               children: [
                 Align(
                   alignment: Alignment.centerRight,
-                  child: BotonConfiguracion(controlador: _c),
+                  child: ControlesCabecera(controlador: _c),
                 ),
                 const SizedBox(height: 12),
-                if (modo.esMinimalista) ...[
+                if (modo.esAcademico) ...[
+                  const MarcaAcademica(alto: 115),
+                  const SizedBox(height: 12),
+                  Caja(fondo: paleta.acento, grosor: 0, child: subtitulo),
+                ] else if (!modo.esBrutalista) ...[
                   Center(
                     child: Caja(
                       fondo: paleta.acento,

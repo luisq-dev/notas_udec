@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:notas_core/notas_core.dart';
@@ -41,7 +42,8 @@ class _AreaEstudianteState extends State<AreaEstudiante> {
   @override
   Widget build(BuildContext context) {
     final c = widget.controlador;
-    final paleta = TemaBrutal.de(context);
+    final modo = TemaBrutal.modoDe(context);
+    final paleta = modo.paleta;
     return Scaffold(
       body: IndexedStack(
         index: _seccion.index,
@@ -64,7 +66,10 @@ class _AreaEstudianteState extends State<AreaEstudiante> {
             controlador: c,
             contenido: [
               if (c.resultado case final resultado?)
-                _DatosBasicos(datos: DatosEstudiante(resultado)),
+                _DatosBasicos(
+                  datos: DatosEstudiante(resultado),
+                  foto: c.fotoPerfil,
+                ),
               Boton(
                 texto: 'Ver pénsum',
                 alto: 48,
@@ -78,16 +83,23 @@ class _AreaEstudianteState extends State<AreaEstudiante> {
       ),
       bottomNavigationBar: NavigationBarTheme(
         data: NavigationBarThemeData(
-          indicatorColor: paleta.acento,
+          indicatorColor: !modo.esBrutalista ? modo.acentoSuave : paleta.acento,
           iconTheme: WidgetStateProperty.resolveWith(
             (estados) => IconThemeData(
               color: estados.contains(WidgetState.selected)
-                  ? paleta.sobreAcento
+                  ? (!modo.esBrutalista ? paleta.acento : paleta.sobreAcento)
                   : paleta.texto,
             ),
           ),
-          labelTextStyle: WidgetStatePropertyAll(
-            TextStyle(color: paleta.texto, fontSize: 11),
+          labelTextStyle: WidgetStateProperty.resolveWith(
+            (estados) => TextStyle(
+              color: modo.esBrutalista
+                  ? paleta.texto
+                  : estados.contains(WidgetState.selected)
+                  ? paleta.acento
+                  : paleta.tenue,
+              fontSize: 11,
+            ),
           ),
         ),
         child: NavigationBar(
@@ -117,49 +129,64 @@ class _AreaEstudianteState extends State<AreaEstudiante> {
   }
 }
 
+// FutureBuilder muestra el error correspondiente dentro de cada pantalla.
+Future<void> _esperarActualizacion<T>(Future<T> consulta) =>
+    consulta.then<void>((_) {}, onError: (Object _, StackTrace _) {});
+
 class _Pagina extends StatelessWidget {
   const _Pagina({
     required this.titulo,
     required this.controlador,
     required this.contenido,
+    this.alActualizar,
   });
 
   final String titulo;
   final Controlador controlador;
   final List<Widget> contenido;
+  final Future<void> Function()? alActualizar;
 
   @override
-  Widget build(BuildContext context) => SafeArea(
-    bottom: false,
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(14, 12, 20, 6),
-          child: Row(
-            children: [
-              Expanded(child: Negrita(titulo, tamano: 24)),
-              BotonConfiguracion(controlador: controlador),
-            ],
+  Widget build(BuildContext context) {
+    final lista = ListView.separated(
+      physics: alActualizar == null
+          ? null
+          : const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(14, 14, 20, 20),
+      itemCount: contenido.length,
+      separatorBuilder: (_, _) => const SizedBox(height: 16),
+      itemBuilder: (_, indice) => contenido[indice],
+    );
+    return SafeArea(
+      bottom: false,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 20, 6),
+            child: Row(
+              children: [
+                Expanded(child: Negrita(titulo, tamano: 24)),
+                ControlesCabecera(controlador: controlador),
+              ],
+            ),
           ),
-        ),
-        Expanded(
-          child: ListView.separated(
-            padding: const EdgeInsets.fromLTRB(14, 14, 20, 20),
-            itemCount: contenido.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 16),
-            itemBuilder: (_, indice) => contenido[indice],
+          Expanded(
+            child: alActualizar == null
+                ? lista
+                : RefreshIndicator(onRefresh: alActualizar!, child: lista),
           ),
-        ),
-      ],
-    ),
-  );
+        ],
+      ),
+    );
+  }
 }
 
 class _DatosBasicos extends StatelessWidget {
-  const _DatosBasicos({required this.datos});
+  const _DatosBasicos({required this.datos, this.foto});
 
   final DatosEstudiante datos;
+  final Uint8List? foto;
 
   @override
   Widget build(BuildContext context) {
@@ -170,6 +197,21 @@ class _DatosBasicos extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 10,
         children: [
+          if (foto case final bytes?)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: ClipOval(
+                child: Image.memory(
+                  bytes,
+                  width: 88,
+                  height: 88,
+                  fit: BoxFit.cover,
+                  semanticLabel: 'Foto de perfil',
+                  errorBuilder: (_, _, _) =>
+                      const Icon(Icons.person_outline, size: 64),
+                ),
+              ),
+            ),
           Negrita(datos.nombre, tamano: 25),
           for (final (rotulo, valor) in [
             ('Código', datos.codigo),
@@ -215,6 +257,21 @@ class _HistoricoState extends State<_Historico> {
     _periodos = widget.controlador.periodosHistoricos();
   }
 
+  Future<void> _actualizar() async {
+    final periodos = widget.controlador.periodosHistoricos(actualizar: true);
+    final seleccionado = _periodo;
+    setState(() {
+      _periodos = periodos;
+      if (seleccionado != null) {
+        _notas = widget.controlador.historico(seleccionado, actualizar: true);
+      }
+    });
+    await _esperarActualizacion(periodos);
+    if (seleccionado != null && _notas != null) {
+      await _esperarActualizacion(_notas!);
+    }
+  }
+
   void _elegir(String? periodo) {
     if (periodo == null) return;
     setState(() {
@@ -228,9 +285,12 @@ class _HistoricoState extends State<_Historico> {
     future: _periodos,
     builder: (context, estado) {
       final periodos = estado.data ?? const [];
+      final modo = TemaBrutal.modoDe(context);
+      final paleta = modo.paleta;
       return _Pagina(
         titulo: 'Histórico de notas',
         controlador: widget.controlador,
+        alActualizar: _actualizar,
         contenido: [
           if (estado.connectionState != ConnectionState.done)
             const Center(child: CircularProgressIndicator())
@@ -248,13 +308,42 @@ class _HistoricoState extends State<_Historico> {
             Caja(
               relleno: const EdgeInsets.symmetric(horizontal: 12),
               child: DropdownButton<String>(
-                value: _periodo,
-                hint: const Text('Selecciona un periodo'),
+                value: periodos.contains(_periodo) ? _periodo : null,
+                hint: Negrita(
+                  'Selecciona un periodo',
+                  color: paleta.tenue,
+                  tamano: 14,
+                ),
+                borderRadius: BorderRadius.circular(
+                  modo.esAcademico
+                      ? 4
+                      : modo.esBrutalista
+                      ? radioBrutalista
+                      : radioMinimalista,
+                ),
+                dropdownColor: paleta.superficie,
+                focusColor: modo.acentoSuave,
+                elevation: modo.esBrutalista ? 8 : 3,
+                underline: const SizedBox.shrink(),
+                icon: const Icon(Icons.keyboard_arrow_down_rounded),
+                iconEnabledColor: paleta.texto,
                 isExpanded: true,
                 onChanged: _elegir,
                 items: [
                   for (final periodo in periodos)
-                    DropdownMenuItem(value: periodo, child: Text(periodo)),
+                    DropdownMenuItem(
+                      value: periodo,
+                      child: Negrita(
+                        periodo,
+                        tamano: 14,
+                        color:
+                            periodo == _periodo &&
+                                !modo.esAcademico &&
+                                !modo.esBrutalista
+                            ? paleta.acento
+                            : paleta.texto,
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -324,10 +413,14 @@ class _VisorHorarioState extends State<_VisorHorario> {
     if (anterior.periodo?.texto != widget.periodo?.texto) _consulta = _cargar();
   }
 
-  Future<Uint8List?> _cargar() async {
+  Future<Uint8List?> _cargar({bool actualizar = false}) {
     final periodo = widget.periodo;
-    if (periodo?.anio == null || periodo?.numero == null) return null;
-    return widget.controlador.horario('${periodo!.anio}-${periodo.numero}');
+    if (periodo?.anio == null || periodo?.numero == null)
+      return SynchronousFuture(null);
+    return widget.controlador.horario(
+      '${periodo!.anio}-${periodo.numero}',
+      actualizar: actualizar,
+    );
   }
 
   @override
@@ -336,6 +429,11 @@ class _VisorHorarioState extends State<_VisorHorario> {
     builder: (context, estado) => _Pagina(
       titulo: 'Horario de clases',
       controlador: widget.controlador,
+      alActualizar: () {
+        final consulta = _cargar(actualizar: true);
+        setState(() => _consulta = consulta);
+        return _esperarActualizacion(consulta);
+      },
       contenido: [
         if (estado.connectionState != ConnectionState.done)
           const Center(child: CircularProgressIndicator())
@@ -408,7 +506,7 @@ class _DocumentoPdfState extends State<_DocumentoPdf> {
     spacing: 12,
     children: [
       _BotonDescargaPdf(
-        texto: 'Descargar PDF original',
+        texto: 'Descargar PDF',
         nombre: widget.nombre,
         cargar: () async => widget.bytes,
       ),
@@ -602,6 +700,11 @@ class _ComprobantesState extends State<_Comprobantes> {
       return _Pagina(
         titulo: 'Comprobantes generados',
         controlador: widget.controlador,
+        alActualizar: () {
+          final consulta = widget.controlador.comprobantes(actualizar: true);
+          setState(() => _consulta = consulta);
+          return _esperarActualizacion(consulta);
+        },
         contenido: [
           if (estado.connectionState != ConnectionState.done)
             const Center(child: CircularProgressIndicator())
@@ -785,35 +888,43 @@ class _PensumState extends State<_Pensum> {
         for (final materia in estado.data ?? const <MateriaPensum>[]) {
           modulos.putIfAbsent(materia.modulo, () => []).add(materia);
         }
-        return ListView(
-          padding: const EdgeInsets.fromLTRB(14, 8, 20, 20),
-          children: [
-            for (final entrada in modulos.entries)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 16),
-                child: Caja(
-                  child: Material(
-                    type: MaterialType.transparency,
-                    child: ExpansionTile(
-                      title: Negrita('Semestre ${entrada.key}', tamano: 17),
-                      subtitle: Text(
-                        '${entrada.value.length} materias · ${entrada.value.fold(0, (total, materia) => total + materia.creditos)} créditos',
-                      ),
-                      children: [
-                        for (final materia in entrada.value)
-                          ListTile(
-                            title: Text(materia.nombre),
-                            subtitle: Text(
-                              '${materia.codigo} · ${materia.estado}',
+        return RefreshIndicator(
+          onRefresh: () {
+            final consulta = widget.controlador.pensum(actualizar: true);
+            setState(() => _consulta = consulta);
+            return _esperarActualizacion(consulta);
+          },
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(14, 8, 20, 20),
+            children: [
+              for (final entrada in modulos.entries)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 16),
+                  child: Caja(
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: ExpansionTile(
+                        title: Negrita('Semestre ${entrada.key}', tamano: 17),
+                        subtitle: Text(
+                          '${entrada.value.length} materias · ${entrada.value.fold(0, (total, materia) => total + materia.creditos)} créditos',
+                        ),
+                        children: [
+                          for (final materia in entrada.value)
+                            ListTile(
+                              title: Text(materia.nombre),
+                              subtitle: Text(
+                                '${materia.codigo} · ${materia.estado}',
+                              ),
+                              trailing: Text('${materia.creditos} cr.'),
                             ),
-                            trailing: Text('${materia.creditos} cr.'),
-                          ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
-              ),
-          ],
+            ],
+          ),
         );
       },
     ),

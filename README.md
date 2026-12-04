@@ -26,9 +26,12 @@ script_notas/
 La app muestra la cabecera del estudiante y una tarjeta por materia y grupo con
 los cortes 1P–4P, la nota requerida en el cuarto corte para aprobar y la
 definitiva acumulada. Los tres primeros cortes pesan 20 % cada uno y el cuarto
-pesa 40 %. Desliza la lista hacia abajo para actualizar. Desde el engranaje
-puedes abrir Configuración, elegir el estilo Brutalista o Minimalista,
-cambiar entre apariencia clara, oscura o adaptativa y cerrar sesión.
+pesa 40 %. Inglés muestra su definitiva como única nota en el cuarto corte.
+Cuando se publican todos los cortes, la nota requerida se muestra como un guion.
+Desliza la lista hacia abajo para actualizar. Desde el engranaje
+puedes abrir Configuración y elegir entre Académico, Brutalista, Minimalista y
+Neomorfismo. Académico es el estilo inicial. Allí también puedes cambiar la
+apariencia, activar las barras de progreso y cerrar sesión.
 La apariencia adaptativa sigue el tema del sistema.
 
 La barra inferior da acceso a las notas del periodo, el horario, el histórico,
@@ -38,6 +41,10 @@ actual y los PDF de los comprobantes generados. En ambos casos puedes guardar
 el PDF original. Cuando el SMA habilita PSE para un comprobante, la app abre el
 pago en el navegador. En Histórico puedes elegir un semestre para consultar sus
 notas.
+
+La campana muestra cuántos avisos quedan por leer. El historial registra nuevos
+cortes y recibos de matrícula con la fecha y hora de detección. Puedes deslizar
+cada aviso para borrarlo, vaciar el historial o activar los avisos de Android.
 
 ### Requisitos
 
@@ -88,9 +95,11 @@ estable. La app verifica el SHA-256 que GitHub incluye en los metadatos del
 archivo antes de abrir el instalador de Android. Android puede pedir
 autorización para instalar.
 
-**Migración a 2.3.1.** Esta versión usa una firma de producción nueva.
-Si vienes de 2.3.0 o de una versión anterior, descarga el APK de la Release
-antes de desinstalar la app anterior. Después instala el APK e inicia sesión
+**Migración desde 2.3.0 o anterior.** A partir de 2.3.1 se usa una firma de
+producción nueva. Si ya tienes la 2.3.1 oficial de GitHub, puedes actualizar
+encima y conservar tus datos.
+Para migrar desde una versión con la firma anterior, descarga el APK de la
+Release antes de desinstalar la app anterior. Después instala el APK e inicia sesión
 de nuevo. Al desinstalar se eliminan los datos guardados en la app.
 
 ### Qué guarda

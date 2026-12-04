@@ -8,10 +8,18 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:notas_core/notas_core.dart';
 import 'package:notas_udec/almacen.dart';
 import 'package:notas_udec/app.dart';
+import 'package:notas_udec/componentes.dart';
 import 'package:notas_udec/controlador.dart';
 import 'package:notas_udec/tema.dart';
 
 class PortalFalso extends SesionPortal {
+  @override
+  Future<Uint8List?> fotoPerfil(
+    String usuario,
+    String password,
+    String notasHtml,
+  ) async => null;
+
   @override
   Future<List<Comprobante>> comprobantes(
     String usuario,
@@ -75,6 +83,13 @@ class PortalFalso extends SesionPortal {
 
 class AlmacenFalso implements Almacen {
   String? tema;
+  bool progreso = false;
+
+  @override
+  Future<bool> leerProgreso() async => progreso;
+
+  @override
+  Future<void> guardarProgreso(bool activo) async => progreso = activo;
   bool recordar = true;
   String usuario = '';
   String password = '';
@@ -117,15 +132,32 @@ void main() {
 
   setUp(() => almacen = AlmacenFalso());
 
-  Controlador crear(Consultar consultar) => Controlador(
+  Controlador crear(Consultar consultar, {SesionPortal? portal}) => Controlador(
     almacen: almacen,
     consultar: consultar,
-    portal: PortalFalso(),
+    portal: portal ?? PortalFalso(),
     analizar: (html) async => parsearNotas(html),
-    ahora: () => DateTime(2026, 11, 4, 9, 5),
   );
 
   Future<String> correcta(String _, String _) async => _html;
+
+  test('precarga el pénsum, reutiliza la consulta y limpia al salir', () async {
+    final portal = _PortalConConteo();
+    final c = crear(correcta, portal: portal);
+    addTearDown(c.dispose);
+    await c.iniciarSesion('2026', 'secreta');
+    expect(portal.consultasPensum, 1);
+    final primera = c.pensum();
+    expect(identical(primera, c.pensum()), isTrue);
+    portal.pendientePensum.complete([]);
+    await primera;
+    await c.pensum();
+    expect(portal.consultasPensum, 1);
+
+    c.cerrarSesion();
+    await c.iniciarSesion('2027', 'nueva');
+    expect(portal.consultasPensum, 2);
+  });
 
   group('sesión', () {
     test(
@@ -295,14 +327,14 @@ void main() {
   });
 
   group('actualizar y salir', () {
-    test('actualizar confirma la hora y bloquea mientras consulta', () async {
+    test('actualizar bloquea mientras consulta y termina sin aviso', () async {
       final c = crear(correcta);
       await c.iniciarSesion('2026', 'secreta');
       final futura = c.actualizar();
       expect(c.cargando, isTrue);
       await futura;
       expect(c.cargando, isFalse);
-      expect(c.avisoNotas!.texto, 'ACTUALIZADO A LAS 09:05');
+      expect(c.avisoNotas, isNull);
     });
 
     test('una respuesta tardía tras salir se ignora', () async {
@@ -340,10 +372,10 @@ void main() {
   group('tema', () {
     test('cambia y se guarda', () async {
       final c = crear(correcta);
-      expect(c.modo, ModoTema.oscuro);
-      await c.cambiarTema(Apariencia.claro);
-      expect(c.modo, ModoTema.claro);
-      expect(almacen.tema, 'claro');
+      expect(c.modo, ModoTema.academicoClaro);
+      await c.cambiarTema(Apariencia.oscuro);
+      expect(c.modo, ModoTema.academicoOscuro);
+      expect(almacen.tema, 'academicoOscuro');
     });
 
     test('se restaura; un valor inválido usa el inicial', () async {
@@ -351,7 +383,16 @@ void main() {
       final c = crear(correcta);
       await c.iniciar();
       expect(c.modo, ModoTema.claro);
-      expect(ModoTema.desdeNombre('rosa'), ModoTema.oscuro);
+      expect(ModoTema.desdeNombre('rosa'), ModoTema.academicoClaro);
+    });
+
+    test('migra el estilo retirado a Minimalista con la misma apariencia', () {
+      expect(ModoTema.desdeNombre('glassClaro'), ModoTema.minimalClaro);
+      expect(ModoTema.desdeNombre('glassOscuro'), ModoTema.minimalOscuro);
+      expect(
+        ModoTema.desdeNombre('glassAdaptativo'),
+        ModoTema.minimalAdaptativo,
+      );
     });
 
     test('el texto cumple el contraste WCAG AA', () {
@@ -369,6 +410,16 @@ void main() {
           (p.sobreError, p.error),
           (p.error, p.fondo),
           (p.error, p.superficie),
+          if (modo.esAcademico) ...[
+            (modo.textoLaurel, p.superficie),
+            (marfilAcademico, verdeLaurelAcademico),
+          ],
+          if (modo.esMinimalista) ...[
+            (p.acento, p.superficie),
+            (p.acento, modo.acentoSuave),
+            (p.texto, modo.acentoSuave),
+            (modo.coloresAprobado.$2, modo.coloresAprobado.$1),
+          ],
         ];
         for (final (a, b) in pares) {
           final (claro, oscuro) = a.computeLuminance() > b.computeLuminance()
@@ -386,9 +437,17 @@ void main() {
   group('interfaz', () {
     Future<Controlador> montar(WidgetTester tester, Consultar consultar) async {
       final c = crear(consultar);
+      c.modoActual.value = ModoTema.oscuro;
       await tester.pumpWidget(NotasApp(controlador: c));
       await tester.pump();
       return c;
+    }
+
+    Future<void> seleccionar<T>(WidgetTester tester, String opcion) async {
+      await tester.tap(find.byType(DropdownButton<T>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(opcion).last);
+      await tester.pumpAndSettle();
     }
 
     testWidgets('flujo completo: entra, ve las notas, cambia tema y sale', (
@@ -403,6 +462,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('ANA MARÍA PÉREZ GÓMEZ'), findsOneWidget);
+      expect(find.textContaining('DOC. '), findsNothing);
+      expect(find.textContaining('ASIGNATURAS'), findsNothing);
       expect(find.text('SEGURIDAD DE SOFTWARE'), findsOneWidget);
       expect(find.text('0,66'), findsWidgets);
 
@@ -410,10 +471,11 @@ void main() {
       expect(find.text('Cerrar sesión'), findsNothing);
       await tester.tap(find.byTooltip('Configuración'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Claro'));
-      await tester.pumpAndSettle();
+      await seleccionar<Apariencia>(tester, 'Claro');
       expect(find.byType(BackButton), findsOneWidget);
 
+      await tester.ensureVisible(find.text('Cerrar sesión'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Cerrar sesión'));
       await tester.pumpAndSettle();
       expect(find.text('NOTAS\nUDEC'), findsOneWidget);
@@ -461,38 +523,32 @@ void main() {
       }
     });
 
-    testWidgets('el aviso de actualizado desaparece a los 3 segundos', (
+    testWidgets('las barras son opcionales y la selección se restaura', (
       tester,
     ) async {
       final c = await montar(tester, correcta);
       await c.iniciarSesion('2026', 'secreta');
       await tester.pumpAndSettle();
-      await c.actualizar();
-      await tester.pump();
-      expect(find.text('ACTUALIZADO A LAS 09:05'), findsOneWidget);
+      expect(find.byType(LinearProgressIndicator), findsNothing);
 
-      await tester.pump(const Duration(milliseconds: 2900));
-      expect(find.text('ACTUALIZADO A LAS 09:05'), findsOneWidget);
-
-      await tester.pump(const Duration(milliseconds: 200));
-      await tester.pump();
-      expect(find.text('ACTUALIZADO A LAS 09:05'), findsNothing);
-      expect(c.avisoNotas, isNull);
-    });
-
-    testWidgets('actualizar de nuevo no borra antes de tiempo el aviso nuevo', (
-      tester,
-    ) async {
-      final c = await montar(tester, correcta);
-      await c.iniciarSesion('2026', 'secreta');
+      await tester.tap(find.byTooltip('Configuración'));
       await tester.pumpAndSettle();
-      await c.actualizar();
-      await tester.pump(const Duration(seconds: 2));
-      await c.actualizar();
-      await tester.pump(const Duration(seconds: 2));
-      expect(c.avisoNotas, isNotNull);
-      await tester.pump(const Duration(seconds: 2));
-      expect(c.avisoNotas, isNull);
+      final opcion = find.text('Barras de progreso');
+      await tester.ensureVisible(opcion);
+      await tester.tap(opcion);
+      await tester.pumpAndSettle();
+      expect(almacen.progreso, isTrue);
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      final barras = tester.widgetList<LinearProgressIndicator>(
+        find.byType(LinearProgressIndicator),
+      );
+      expect(barras.first.value, closeTo(0.66 / 5, 0.0001));
+
+      final otraSesion = crear(correcta);
+      addTearDown(otraSesion.dispose);
+      await otraSesion.cargar();
+      expect(otraSesion.mostrarProgreso, isTrue);
     });
 
     testWidgets('un error no desaparece solo', (tester) async {
@@ -598,12 +654,12 @@ void main() {
       final c = crear((_, _) => puerta.future);
       await c.cargar();
       await tester.pumpWidget(NotasApp(controlador: c));
-      expect(find.text('ENTRANDO...'), findsOneWidget);
+      expect(find.text('CARGANDO...'), findsOneWidget);
       expect(find.text('NOTAS\nUDEC'), findsNothing);
 
       unawaited(c.entrarConGuardadas());
       await tester.pump();
-      expect(find.text('ENTRANDO...'), findsOneWidget);
+      expect(find.text('CARGANDO...'), findsOneWidget);
 
       puerta.complete(_html);
       await tester.pumpAndSettle();
@@ -622,10 +678,34 @@ void main() {
       await tester.pumpWidget(NotasApp(controlador: c));
       await c.entrarConGuardadas();
       await tester.pumpAndSettle();
-      expect(find.text('ENTRANDO...'), findsNothing);
-      expect(find.text('NOTAS\nUDEC'), findsOneWidget);
+      expect(find.text('CARGANDO...'), findsNothing);
+      expect(find.byType(MarcaAcademica), findsOneWidget);
       expect(find.textContaining('CONEXIÓN'), findsOneWidget);
       expect(find.text('GUARDADA EN ESTE TELÉFONO'), findsOneWidget);
+    });
+
+    testWidgets('la marca y los controles caben en la cabecera académica', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(320, 700));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final c = await montar(tester, correcta);
+      await c.cambiarEstilo(EstiloTema.academico);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(EditableText).at(0), '2026');
+      await tester.enterText(find.byType(EditableText).at(1), 'secreta');
+      await tester.tap(find.text('CONSULTAR NOTAS'));
+      await tester.pumpAndSettle();
+
+      final marca = find.byType(MarcaAcademica);
+      final configuracion = find.byTooltip('Configuración');
+      expect(tester.getSize(marca).width, greaterThan(120));
+      expect(
+        tester.getCenter(marca).dy,
+        closeTo(tester.getCenter(configuracion).dy, 0.5),
+      );
+      expect(tester.getSize(configuracion), const Size.square(48));
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('el botón atrás en las notas no vuelve al login', (
@@ -706,8 +786,7 @@ void main() {
       expect(find.text('ACTUALIZAR'), findsNothing);
       await tester.tap(find.byTooltip('Configuración'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Minimalista'));
-      await tester.pumpAndSettle();
+      await seleccionar<EstiloTema>(tester, 'Minimalista');
 
       expect(c.modo, ModoTema.minimalOscuro);
       expect(
@@ -728,10 +807,32 @@ void main() {
 
       await tester.tap(find.byTooltip('Configuración'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Brutalista'));
-      await tester.pumpAndSettle();
+      await seleccionar<EstiloTema>(tester, 'Brutalista');
       expect(c.modo, ModoTema.oscuro);
       expect(almacen.tema, 'oscuro');
+    });
+
+    testWidgets('el acceso rápido alterna y guarda las tres apariencias', (
+      tester,
+    ) async {
+      final c = await montar(tester, correcta);
+      await c.cambiarEstilo(EstiloTema.minimalista);
+      await c.iniciarSesion('2026', 'secreta');
+      await tester.pumpAndSettle();
+
+      for (final (anterior, esperado) in [
+        ('Oscuro', ModoTema.minimalAdaptativo),
+        ('Adaptativo', ModoTema.minimalClaro),
+        ('Claro', ModoTema.minimalOscuro),
+      ]) {
+        await tester.tap(
+          find.byTooltip('Cambiar apariencia (actual: $anterior)'),
+        );
+        await tester.pumpAndSettle();
+        expect(c.modo, esperado);
+        expect(almacen.tema, esperado.name);
+      }
+      expect(find.byTooltip('Configuración'), findsOneWidget);
     });
 
     testWidgets('adaptativo sigue el sistema y conserva el estilo', (
@@ -746,10 +847,8 @@ void main() {
 
       await tester.tap(find.byTooltip('Configuración'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Adaptativo'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Minimalista'));
-      await tester.pumpAndSettle();
+      await seleccionar<Apariencia>(tester, 'Adaptativo');
+      await seleccionar<EstiloTema>(tester, 'Minimalista');
 
       ThemeData? temaVisible() =>
           tester.widget<MaterialApp>(find.byType(MaterialApp)).theme;
@@ -763,6 +862,177 @@ void main() {
       addTearDown(nuevaSesion.dispose);
       await nuevaSesion.cargar();
       expect(nuevaSesion.modo, ModoTema.minimalAdaptativo);
+    });
+
+    testWidgets('Neomorfismo conserva la apariencia y se guarda', (
+      tester,
+    ) async {
+      final c = await montar(tester, correcta);
+      await c.iniciarSesion('2026', 'secreta');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Configuración'));
+      await tester.pumpAndSettle();
+      await seleccionar<Apariencia>(tester, 'Adaptativo');
+
+      await seleccionar<EstiloTema>(tester, 'Neomorfismo');
+      expect(c.modo, ModoTema.neoAdaptativo);
+      expect(almacen.tema, 'neoAdaptativo');
+
+      expect(find.text('Glassmorfismo'), findsNothing);
+
+      final nuevaSesion = crear(correcta);
+      addTearDown(nuevaSesion.dispose);
+      await nuevaSesion.cargar();
+      expect(nuevaSesion.modo, ModoTema.neoAdaptativo);
+    });
+
+    testWidgets('comparte una tarjeta de materia como imagen PNG', (
+      tester,
+    ) async {
+      const canal = MethodChannel('org.scriptnotas.notas_udec/portal');
+      final mensajero = tester.binding.defaultBinaryMessenger;
+      final compartida = Completer<Uint8List>();
+      mensajero.setMockMethodCallHandler(canal, (llamada) async {
+        expect(llamada.method, 'compartirTarjeta');
+        if (compartida.isCompleted) {
+          throw PlatformException(code: 'compartir_tarjeta');
+        }
+        compartida.complete(llamada.arguments as Uint8List);
+        return null;
+      });
+      addTearDown(() => mensajero.setMockMethodCallHandler(canal, null));
+      final c = await montar(tester, correcta);
+      await c.cambiarEstilo(EstiloTema.neomorfismo);
+      await c.iniciarSesion('2026', 'secreta');
+      await tester.pumpAndSettle();
+      final boton = find.byTooltip(
+        'Compartir tarjeta de SEGURIDAD DE SOFTWARE',
+      );
+      await tester.ensureVisible(boton);
+      expect(
+        tester.getCenter(boton).dx,
+        lessThan(tester.getCenter(find.text('F1').first).dx),
+      );
+
+      await tester.tap(boton);
+      for (
+        var intento = 0;
+        intento < 30 && !compartida.isCompleted;
+        intento++
+      ) {
+        await tester.pump();
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+      }
+      expect(compartida.isCompleted, isTrue);
+      final png = await compartida.future;
+      expect(png.take(8), [137, 80, 78, 71, 13, 10, 26, 10]);
+      await tester.pumpAndSettle();
+
+      await tester.tap(boton);
+      final aviso = find.text('No se pudo compartir la tarjeta');
+      for (
+        var intento = 0;
+        intento < 30 && aviso.evaluate().isEmpty;
+        intento++
+      ) {
+        await tester.pump();
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+      }
+      await tester.pumpAndSettle();
+      expect(
+        find.ancestor(of: aviso, matching: find.byType(Caja)),
+        findsOneWidget,
+      );
+      expect(find.byType(AlertDialog), findsNothing);
+
+      await tester.tap(find.text('Cerrar'));
+      await tester.pumpAndSettle();
+      await c.cambiarEstilo(EstiloTema.brutalista);
+      await tester.pumpAndSettle();
+      final materia = find.text('SEGURIDAD DE SOFTWARE');
+      final tarjeta = find.ancestor(of: materia, matching: find.byType(Caja));
+      final grupo = tester.getRect(find.text('GRUPO F1').first);
+      final compartir = tester.getRect(boton);
+      expect(grupo.right, lessThan(compartir.left));
+      expect(compartir.top, greaterThan(grupo.bottom));
+      expect(tester.getRect(tarjeta.first).contains(compartir.center), isTrue);
+    });
+
+    testWidgets('oculta la activación de avisos al conceder el permiso', (
+      tester,
+    ) async {
+      const canal = MethodChannel('org.scriptnotas.notas_udec/portal');
+      final mensajero = tester.binding.defaultBinaryMessenger;
+      var habilitado = false;
+      mensajero.setMockMethodCallHandler(canal, (llamada) async {
+        if (llamada.method == 'habilitarAvisos') habilitado = true;
+        return habilitado;
+      });
+      addTearDown(() => mensajero.setMockMethodCallHandler(canal, null));
+      final c = await montar(tester, correcta);
+      await c.iniciarSesion('2026', 'secreta');
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Notificaciones'));
+      await tester.pumpAndSettle();
+      final activar = find.text('Activar avisos en el teléfono');
+      expect(activar, findsOneWidget);
+      await tester.tap(activar);
+      await tester.pumpAndSettle();
+      expect(activar, findsNothing);
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Notificaciones'));
+      await tester.pumpAndSettle();
+      expect(activar, findsNothing);
+    });
+
+    testWidgets('muestra pendientes y permite deslizar o vaciar avisos', (
+      tester,
+    ) async {
+      final c = await montar(tester, correcta);
+      await c.iniciarSesion('2026', 'secreta');
+      await tester.pumpAndSettle();
+      await c.vaciarAvisos();
+      final resultado = c.resultado!;
+      await c.avisosAcademicos.notas(
+        ResultadoNotas(
+          estudiante: resultado.estudiante,
+          periodo: resultado.periodo,
+          asignaturas: const [
+            Asignatura(codigo: 'I', materia: 'Inglés II', definitiva: 4.5),
+            Asignatura(codigo: 'A', materia: 'Álgebra', p1: 4),
+          ],
+        ),
+      );
+      await c.cambiarEstilo(EstiloTema.academico);
+      await tester.pumpAndSettle();
+      expect(c.avisosAcademicos.noLeidos, 2);
+      final insignia = tester.widget<Badge>(find.byType(Badge));
+      expect((insignia.label as Text).data, '2');
+
+      await tester.tap(find.byTooltip('Notificaciones'));
+      await tester.pumpAndSettle();
+      expect(c.avisosAcademicos.noLeidos, 0);
+      expect(find.byType(Dismissible), findsNWidgets(2));
+      expect(
+        find.textContaining(RegExp(r'\d{2}/\d{2}/\d{4} · \d{2}:\d{2}:\d{2}')),
+        findsNWidgets(2),
+      );
+      await tester.drag(find.byType(Dismissible).first, const Offset(-450, 0));
+      await tester.pumpAndSettle();
+      expect(find.byType(Dismissible), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Vaciar notificaciones'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Vaciar'));
+      await tester.pumpAndSettle();
+      expect(find.text('Todavía no hay novedades.'), findsOneWidget);
     });
 
     testWidgets('consulta horario, histórico, pénsum y comprobantes', (
@@ -810,7 +1080,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(transformacion.value.getMaxScaleOnAxis(), escala);
       }
-      await tester.tap(find.text('Descargar PDF original'));
+      await tester.tap(find.text('Descargar PDF'));
       await tester.pumpAndSettle();
       expect(llamadas.last.method, 'guardarPdf');
       expect((llamadas.last.arguments as Map)['bytes'], [37, 80, 68, 70, 45]);
@@ -818,6 +1088,11 @@ void main() {
       await tester.tap(find.text('Histórico'));
       await tester.pumpAndSettle();
       expect(find.text('Histórico de notas'), findsOneWidget);
+      final desplegable = tester.widget<DropdownButton<String>>(
+        find.byType(DropdownButton<String>),
+      );
+      expect(desplegable.dropdownColor, c.modo.paleta.superficie);
+      expect(desplegable.borderRadius, isNotNull);
       await tester.tap(find.byType(DropdownButton<String>));
       await tester.pumpAndSettle();
       await tester.tap(find.text('2025-2').last);
@@ -864,7 +1139,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Comprobante 9001'), findsOneWidget);
       expect(llamadas.last.method, 'renderizarPdf');
-      await tester.tap(find.text('Descargar PDF original'));
+      await tester.tap(find.text('Descargar PDF'));
       await tester.pumpAndSettle();
       expect(llamadas.last.method, 'guardarPdf');
       expect(
@@ -894,7 +1169,6 @@ void main() {
       await tester.pumpAndSettle();
       expect(llamadas, 2);
 
-      // Deja vencer el aviso "actualizado a las..." para no dejar temporizadores.
       await tester.pump(const Duration(seconds: 3));
       await tester.pump();
     });
@@ -927,4 +1201,15 @@ void main() {
       expect(find.textContaining('No hay asignaturas'), findsOneWidget);
     });
   });
+}
+
+class _PortalConConteo extends PortalFalso {
+  final pendientePensum = Completer<List<MateriaPensum>>();
+  int consultasPensum = 0;
+
+  @override
+  Future<List<MateriaPensum>> pensum(String usuario, String password) {
+    consultasPensum++;
+    return pendientePensum.future;
+  }
 }

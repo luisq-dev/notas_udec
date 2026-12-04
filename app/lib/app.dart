@@ -14,10 +14,12 @@ class NotasApp extends StatelessWidget {
     super.key,
     required this.controlador,
     this.buscarActualizaciones = false,
+    this.revisarAvisos = false,
   });
 
   final Controlador controlador;
   final bool buscarActualizaciones;
+  final bool revisarAvisos;
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
@@ -47,6 +49,7 @@ class NotasApp extends StatelessWidget {
         home: _Raiz(
           controlador: controlador,
           buscarActualizaciones: buscarActualizaciones,
+          revisarAvisos: revisarAvisos,
         ),
       );
     },
@@ -54,19 +57,55 @@ class NotasApp extends StatelessWidget {
 }
 
 class _Raiz extends StatefulWidget {
-  const _Raiz({required this.controlador, required this.buscarActualizaciones});
+  const _Raiz({
+    required this.controlador,
+    required this.buscarActualizaciones,
+    required this.revisarAvisos,
+  });
 
   final Controlador controlador;
   final bool buscarActualizaciones;
+  final bool revisarAvisos;
 
   @override
   State<_Raiz> createState() => _RaizState();
 }
 
-class _RaizState extends State<_Raiz> {
+class _RaizState extends State<_Raiz> with WidgetsBindingObserver {
+  Timer? _revision;
+  DateTime? _ultimaRevision;
+
+  void _revisar() {
+    final ahora = DateTime.now();
+    if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed ||
+        widget.controlador.pantalla != Pantalla.notas ||
+        widget.controlador.cargando ||
+        (_ultimaRevision != null &&
+            ahora.difference(_ultimaRevision!) < const Duration(minutes: 5)))
+      return;
+    _ultimaRevision = ahora;
+    unawaited(widget.controlador.revisarNovedades());
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _revisar();
+  }
+
+  @override
+  void dispose() {
+    _revision?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
   @override
   void initState() {
     super.initState();
+    if (widget.revisarAvisos) {
+      WidgetsBinding.instance.addObserver(this);
+      _revision = Timer.periodic(const Duration(minutes: 5), (_) => _revisar());
+    }
     if (widget.buscarActualizaciones) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) unawaited(avisarSiHayActualizacion(context));

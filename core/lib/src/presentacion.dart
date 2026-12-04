@@ -13,19 +13,29 @@ const notaMaxima = 5.0;
 /// Calcula la definitiva acumulada y la nota requerida a partir de los cortes.
 class CalculoCortes {
   CalculoCortes(Asignatura asignatura)
-    : definitiva = asignatura.cortes.nonNulls.isEmpty
+    : completa = asignatura.esIngles
+          ? asignatura.notaUnicaIngles != null
+          : asignatura.cortes.every(_publicada),
+      definitiva = asignatura.esIngles
+          ? asignatura.notaUnicaIngles
+          : asignatura.cortes.nonNulls.isEmpty
           ? null
           : (_sumaPrimerosCortes(asignatura) * 20 + (asignatura.p4 ?? 0) * 40) /
                 100,
-      // SMAIX también usa 0 para cortes pendientes y no indica si se calificaron.
       requerida =
-          asignatura.cortes.take(3).any((nota) => nota == null || nota == 0)
+          asignatura.esIngles ||
+              asignatura.cortes.every(_publicada) ||
+              !asignatura.cortes.take(3).every(_publicada)
           ? null
           : (notaMinimaAprobar * 100 - _sumaPrimerosCortes(asignatura) * 20) /
                 40;
 
+  final bool completa;
   final double? definitiva;
   final double? requerida;
+
+  // El SMA usa cero para cortes pendientes.
+  static bool _publicada(double? nota) => nota != null && nota != 0;
 
   static double _sumaPrimerosCortes(Asignatura asignatura) =>
       (asignatura.p1 ?? 0) + (asignatura.p2 ?? 0) + (asignatura.p3 ?? 0);
@@ -33,7 +43,7 @@ class CalculoCortes {
   String get textoDefinitiva => _formato(definitiva);
 
   String get textoRequerida => switch (requerida) {
-    null => '—',
+    null => completa ? '-' : '—',
     final nota when nota <= 1e-9 => 'Nota mínima alcanzada',
     final nota when nota > notaMaxima + 1e-9 =>
       'No es posible aprobar con el cuarto corte',
@@ -197,12 +207,14 @@ class DatosMateria {
       meta = asignatura.item == null
           ? asignatura.codigo
           : 'Item ${asignatura.item} | ${asignatura.codigo}',
-      cortes = [
-        ('1P', textoNota(asignatura.p1)),
-        ('2P', textoNota(asignatura.p2)),
-        ('3P', textoNota(asignatura.p3)),
-        ('4P', textoNota(asignatura.p4)),
-      ],
+      cortes = asignatura.esIngles
+          ? [('4P', textoNota(asignatura.notaUnicaIngles))]
+          : [
+              ('1P', textoNota(asignatura.p1)),
+              ('2P', textoNota(asignatura.p2)),
+              ('3P', textoNota(asignatura.p3)),
+              ('4P', textoNota(asignatura.p4)),
+            ],
       definitiva = textoNota(asignatura.definitiva),
       habilitacion = textoNota(asignatura.habilitacion),
       notaFinal = textoNota(asignatura.notaFinal);

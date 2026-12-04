@@ -475,6 +475,24 @@ void main() {
     });
   });
 
+  test('un horario lento no bloquea el historial ni las notas', () async {
+    final espera = Completer<Uint8List>();
+    final comenzo = Completer<void>();
+    final cliente = _ClienteHorarioLento(espera, comenzo);
+    final sesion = SesionPortal(crearCliente: () => cliente);
+    addTearDown(sesion.cerrar);
+    await sesion.consultar('123', 'prueba');
+
+    final horario = sesion.horario('123', 'prueba', '2026-2');
+    await comenzo.future;
+    expect(await sesion.periodosHistoricos('123', 'prueba'), ['2026-1']);
+    expect(await sesion.consultar('123', 'prueba'), 'notas');
+    expect(espera.isCompleted, isFalse);
+    final pdf = Uint8List.fromList([1, 2, 3]);
+    espera.complete(pdf);
+    expect(await horario, pdf);
+  });
+
   group('SesionPortal', () {
     (SesionPortal, _TransporteFalso) crearSesion(
       Map<String, List<RespuestaHttp Function()>> respuestas,
@@ -553,4 +571,33 @@ void main() {
       );
     });
   });
+}
+
+class _ClienteHorarioLento extends ClienteSmaix {
+  _ClienteHorarioLento(this.espera, this.comenzo);
+
+  final Completer<Uint8List> espera;
+  final Completer<void> comenzo;
+
+  @override
+  Future<String> login(
+    String usuario,
+    String password, {
+    String codcia = 'UDC',
+    String? guardarHtml,
+  }) async => 'notas';
+
+  @override
+  Future<String> fetchNotas({String? guardarHtml}) async => 'notas';
+
+  @override
+  Future<List<String>> fetchPeriodosHistoricos(String usuario) async => [
+    '2026-1',
+  ];
+
+  @override
+  Future<Uint8List> fetchHorario(String periodo) {
+    comenzo.complete();
+    return espera.future;
+  }
 }
